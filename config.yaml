@@ -1,6 +1,3 @@
-# ONLY vendor-aware file in the entire repository.
-# Swap any model string here and rerun to verify provider portability.
-
 budgets:
   max_rounds: 3
   max_usd_per_run: 0.25
@@ -8,50 +5,41 @@ budgets:
   max_run_seconds: 180
   max_input_tokens_per_run: 60000
   max_output_tokens_per_run: 12000
-
 roles:
   curator:
-    model: "gemini/gemini-3.1-flash-lite"
-    fallback_model: "groq/openai/gpt-oss-20b"
-    reasoning_effort: "minimal"
+    model: gemini/gemini-3.1-flash-lite
+    fallback_model: groq/openai/gpt-oss-20b
+    reasoning_effort: minimal
     temperature: 0.1
     max_tokens: 1500
-
   drafter:
-    model: "gemini/gemini-3.5-flash-lite"
-    fallback_model: "groq/openai/gpt-oss-20b"
-    reasoning_effort: "low"
+    model: gemini/gemini-3.5-flash-lite
+    fallback_model: groq/openai/gpt-oss-20b
+    reasoning_effort: low
     temperature: 0.7
-    max_tokens: 2000
-
+    max_tokens: 4096
   gate_tier1:
-    # Fast binary grounding checks (unsourced numbers, invented anecdotes)
-    model: "gemini/gemini-3.1-flash-lite"
-    fallback_model: "groq/openai/gpt-oss-20b"
-    reasoning_effort: "minimal"
+    model: gemini/gemini-3.1-flash-lite
+    fallback_model: groq/openai/gpt-oss-20b
+    reasoning_effort: minimal
     temperature: 0.0
     max_tokens: 500
-
   gate_judge:
-    # Cross-family Judge via Groq (no OpenRouter key needed)
-    model: "groq/openai/gpt-oss-120b"
-    fallback_model: "groq/openai/gpt-oss-20b"
-    reasoning_effort: "medium"
+    model: groq/openai/gpt-oss-120b
+    fallback_model: groq/openai/gpt-oss-20b
+    reasoning_effort: medium
     temperature: 0.0
     max_tokens: 4096
-
   derivatives:
-    model: "gemini/gemini-3.5-flash-lite"
-    fallback_model: "groq/openai/gpt-oss-20b"
-    reasoning_effort: "low"
+    model: gemini/gemini-3.5-flash-lite
+    fallback_model: groq/openai/gpt-oss-20b
+    reasoning_effort: low
     temperature: 0.5
-    max_tokens: 1500
-
-# Fallback USD rates when LiteLLM has no pricing for a model (e.g. Groq OSS).
+    max_tokens: 3000
 pricing_overrides:
   groq/openai/gpt-oss-120b:
     input_per_1m: 0.15
-    output_per_1m: 0.60
+    output_per_1m: 0.6
   groq/openai/gpt-oss-20b:
     input_per_1m: 0.075
-    output_per_1m: 0.30
+    output_per_1m: 0.3
