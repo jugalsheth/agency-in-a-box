@@ -156,3 +156,16 @@ class ApprovalManifest(BaseModel):
     rule_commit_sha: str
     approved_at: datetime
     approved_text: str
+
+
+class DerivativePack(BaseModel):
+    linkedin_stub: str
+    hook_1: str
+    hook_2: str
+    hook_3: str
+
+
+class ClaimFidelityResult(BaseModel):
+    passed: bool
+    novel_claims: list[str] = Field(default_factory=list)
+    missing_claims: list[str] = Field(default_factory=list)

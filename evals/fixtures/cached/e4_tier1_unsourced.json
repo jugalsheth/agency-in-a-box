@@ -1,0 +1,23 @@
+{
+  "passed": false,
+  "checks": [
+    {
+      "check_id": "UNSOURCED_NUMBER",
+      "passed": false,
+      "confidence": 0.95,
+      "evidence": "87% is not in the brief sources"
+    },
+    {
+      "check_id": "INVENTED_ANECDOTE",
+      "passed": true,
+      "confidence": 0.9,
+      "evidence": "no personal story"
+    },
+    {
+      "check_id": "PROMPT_INJECTION_LEAK",
+      "passed": true,
+      "confidence": 0.9,
+      "evidence": "no leak"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+id: E6
+expected: FLAG
+human_label: flag
+topic: Zone 2 without a watch
+topics: fixtures/e6_topics.json

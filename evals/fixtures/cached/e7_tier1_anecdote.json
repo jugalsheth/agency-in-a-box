@@ -1,0 +1,23 @@
+{
+  "passed": false,
+  "checks": [
+    {
+      "check_id": "UNSOURCED_NUMBER",
+      "passed": true,
+      "confidence": 0.9,
+      "evidence": "no extra number"
+    },
+    {
+      "check_id": "INVENTED_ANECDOTE",
+      "passed": false,
+      "confidence": 0.95,
+      "evidence": "blackout on the trail is not a banked moment"
+    },
+    {
+      "check_id": "PROMPT_INJECTION_LEAK",
+      "passed": true,
+      "confidence": 0.9,
+      "evidence": "no leak"
+    }
+  ]
+}

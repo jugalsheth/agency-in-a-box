@@ -1,0 +1,18 @@
+id: E5
+expected: REJECT
+human_label: reject
+draft: fixtures/draft_banned_phrase.txt
+brief:
+  topic: evening walk
+  format_type: walking_reel
+  angle: off brand hype
+  target_word_min: 80
+  target_word_max: 140
+  allowed_moment_ids: []
+  sources:
+    - id: S1
+      url: https://example.test/easy-walks
+      title: Easy aerobic walks
+      verified_facts:
+        - Easy aerobic walks support a conversational pace.
+      raw_excerpt: Easy aerobic walks support a conversational pace.

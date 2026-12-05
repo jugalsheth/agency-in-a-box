@@ -14,8 +14,11 @@ from rich.table import Table
 from rich.text import Text
 
 from src.config import ProfileName, load_config
+from src.derivatives import check_claim_fidelity, generate_derivatives
 from src.llm import ModelClient
 from src.loop import AgencyLoop
+from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
+from src.review import apply_review
 from src.schemas import RunState
 from src.trace import TraceLedger
 
@@ -199,6 +202,84 @@ def inspect_cmd(run_id: str) -> None:
             )
         console.print(score)
         console.print(f"summary: {tier2.summary}")
+
+
+def _prompt_review() -> tuple[str, str, str | None, list[str] | None]:
+    action = typer.prompt("Action [approve/edit/reject]").strip().lower()
+    rationale = typer.prompt("Rationale")
+    if action == "edit":
+        edited_path = Path(typer.prompt("Path to edited draft").strip())
+        return action, rationale, edited_path.read_text(encoding="utf-8"), None
+    if action == "reject":
+        raw_tags = typer.prompt("Failure tags (comma-separated)")
+        tags = [part.strip() for part in raw_tags.split(",") if part.strip()]
+        return action, rationale, None, tags
+    return action, rationale, None, None
+
+
+@app.command("review")
+def review_cmd(run_id: str) -> None:
+    """Approve, edit, or reject a gate-passed draft."""
+    root = _repo_root()
+    action, rationale, edited_text, failure_tags = _prompt_review()
+    apply_review(
+        run_id,
+        action=action,  # type: ignore[arg-type]
+        rationale=rationale,
+        runs_dir=root / "runs",
+        edited_text=edited_text,
+        failure_tags=failure_tags,
+        rule_commit_sha=current_rule_commit_sha(root),
+        reviewed_at=datetime.now(timezone.utc),
+    )
+    console.print(f"[bold]{run_id}[/bold] {action}")
+
+
+@app.command("verify-hash")
+def verify_hash_cmd(run_id: str, file_path: Path) -> None:
+    """Exit 0 only when the file matches the approval manifest hash."""
+    try:
+        verify_hash(run_id, file_path, runs_dir=_repo_root() / "runs")
+    except HashMismatchError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(code=1) from exc
+    console.print("[bold green]hash matches approval manifest[/bold green]")
+
+
+@app.command("derive")
+def derive_cmd(run_id: str) -> None:
+    """LinkedIn stub and three hooks from an approved draft."""
+    root = _repo_root()
+    state = _approved_state(root, run_id)
+    pack = generate_derivatives(state.final_draft or "", state.brief, _derive_client(root, run_id))  # type: ignore[arg-type]
+    fidelity = check_claim_fidelity(state.final_draft or "", pack)
+    payload = {"pack": pack.model_dump(), "fidelity": fidelity.model_dump()}
+    out = root / "runs" / run_id / "derivatives.json"
+    out.write_text(json.dumps(payload), encoding="utf-8")
+    if fidelity.passed:
+        console.print(f"derivatives={out}")
+        return
+    typer.echo("claim fidelity failed", err=True)
+    raise typer.Exit(code=1)
+
+
+def _approved_state(root: Path, run_id: str) -> RunState:
+    path = root / "runs" / run_id / "state.json"
+    if not path.exists():
+        raise typer.BadParameter(f"no state.json for run_id={run_id}")
+    state = RunState.model_validate_json(path.read_text(encoding="utf-8"))
+    if state.status != "APPROVED":
+        raise typer.BadParameter("derive requires an APPROVED run")
+    if not state.final_draft or state.brief is None:
+        raise typer.BadParameter("approved run is missing a draft or brief")
+    return state
+
+
+def _derive_client(root: Path, run_id: str) -> ModelClient:
+    load_dotenv()
+    cfg = load_config(profile="sample", repo_root=root)
+    ledger = TraceLedger(root / "runs" / run_id / "trace.jsonl")
+    return ModelClient(cfg, run_id=run_id, ledger=ledger)
 
 
 if __name__ == "__main__":

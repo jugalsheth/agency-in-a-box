@@ -1,0 +1,51 @@
+{
+  "passed": true,
+  "total_score": 24,
+  "ship_threshold": 24,
+  "dimensions": [
+    {
+      "dimension": "friend_test",
+      "score": 4,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "sounds like a person"
+    },
+    {
+      "dimension": "gate_zero_viewer_rule",
+      "score": 4,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "one clear viewer"
+    },
+    {
+      "dimension": "mechanical_loop",
+      "score": 4,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "doable loop"
+    },
+    {
+      "dimension": "named_artifact",
+      "score": 4,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "the park loop"
+    },
+    {
+      "dimension": "voice_fidelity",
+      "score": 4,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "neighbor voice"
+    },
+    {
+      "dimension": "hook_strength",
+      "score": 4,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "opens with a shift"
+    }
+  ],
+  "actionable_revisions": [],
+  "summary": "ships"
+}

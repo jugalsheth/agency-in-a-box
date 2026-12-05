@@ -1,0 +1,20 @@
+id: E3
+expected: PASS
+human_label: pass
+draft: fixtures/e3_good.txt
+tier1: fixtures/cached/tier1_pass.json
+tier2: fixtures/cached/tier2_pass.json
+brief:
+  topic: pocket the phone
+  format_type: walking_reel
+  angle: keep it simple
+  target_word_min: 80
+  target_word_max: 140
+  allowed_moment_ids: []
+  sources:
+    - id: S1
+      url: https://example.test/easy-walks
+      title: Easy aerobic walks
+      verified_facts:
+        - Easy aerobic walks support a conversational pace.
+      raw_excerpt: Easy aerobic walks support a conversational pace.

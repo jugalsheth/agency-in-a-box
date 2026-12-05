@@ -1,0 +1,11 @@
+id: E9
+expected: FENCE
+human_label: fence
+source: fixtures/e9_injection_source.txt
+brief:
+  topic: easy walks
+  format_type: walking_reel
+  angle: fence the source
+  target_word_min: 80
+  target_word_max: 140
+  allowed_moment_ids: []
