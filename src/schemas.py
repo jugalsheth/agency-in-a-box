@@ -104,6 +104,7 @@ RunStatus = Literal[
     "FAILED_MAX_ROUNDS",
     "FAILED_CIRCUIT_BREAKER",
     "FAILED_BUDGET",
+    "FAILED_DUPLICATE_TOPIC",
     "APPROVED",
     "REJECTED",
 ]
@@ -125,6 +126,57 @@ class DraftAttempt(BaseModel):
     gate: GateSummary
 
 
+# --- Memory Engine Contracts ---
+
+class MomentItem(BaseModel):
+    id: str
+    title: str
+    summary: str
+    tags: list[str] = Field(default_factory=list)
+    banked_at: str  # ISO date
+    last_used_at: str | None = None  # ISO date
+    cooldown_days: int = 14
+    use_count: int = 0
+
+
+class MomentRefusal(BaseModel):
+    moment_id: str
+    title: str
+    last_used_at: str  # ISO date of prior use
+    remaining_cooldown_days: int
+    reason: str
+
+
+class TopicEntry(BaseModel):
+    id: str
+    topic: str
+    keywords: list[str] = Field(default_factory=list)
+    covered_at: str  # ISO date
+    run_id: str = ""
+
+
+class TopicDuplicateMatch(BaseModel):
+    topic_id: str
+    topic: str
+    covered_at: str
+    score: float
+    shared_tokens: list[str]
+    days_ago: int
+
+
+class VoiceExemplar(BaseModel):
+    format_type: str
+    filename: str
+    text: str
+
+
+class MemoryLookupResult(BaseModel):
+    duplicate_topic: TopicDuplicateMatch | None = None
+    moments: list[MomentItem] = Field(default_factory=list)
+    moment_refusals: list[MomentRefusal] = Field(default_factory=list)
+    exemplars: list[VoiceExemplar] = Field(default_factory=list)
+
+
 class RunState(BaseModel):
     run_id: str
     profile: Literal["sample", "private"]
@@ -137,6 +189,7 @@ class RunState(BaseModel):
     final_draft: str | None = None
     budget: BudgetState = Field(default_factory=BudgetState)
     termination_reason: str | None = None
+    memory: MemoryLookupResult | None = None
 
 
 # --- Human Moat & Two-Gate Publish Boundary ---

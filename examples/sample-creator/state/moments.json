@@ -3,12 +3,40 @@
     "id": "M1",
     "title": "Lady Bird Lake dawn loop",
     "summary": "Jordan walks the trail before clients and counts bridges instead of minutes.",
-    "banked_at": "2026-01-12"
+    "tags": ["lady bird", "dawn", "bridges"],
+    "banked_at": "2026-01-12",
+    "last_used_at": "2026-04-01",
+    "cooldown_days": 7,
+    "use_count": 1
   },
   {
     "id": "M2",
     "title": "Garage kettlebell Tuesday",
     "summary": "Twenty minutes, open door, same playlist every week.",
-    "banked_at": "2026-02-03"
+    "tags": ["kettlebell", "garage", "tuesday"],
+    "banked_at": "2026-02-03",
+    "last_used_at": null,
+    "cooldown_days": 14,
+    "use_count": 0
+  },
+  {
+    "id": "M3",
+    "title": "Breakfast protein plate",
+    "summary": "Eggs, greek yogurt, and leftover steak before a client block.",
+    "tags": ["protein", "breakfast", "eggs"],
+    "banked_at": "2026-02-18",
+    "last_used_at": null,
+    "cooldown_days": 14,
+    "use_count": 0
+  },
+  {
+    "id": "M4",
+    "title": "Forced rest day after PR week",
+    "summary": "Skipped the watch, slept nine hours, and called it training.",
+    "tags": ["sleep", "recovery", "rest day"],
+    "banked_at": "2026-03-05",
+    "last_used_at": null,
+    "cooldown_days": 14,
+    "use_count": 0
   }
 ]

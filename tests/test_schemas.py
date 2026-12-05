@@ -171,8 +171,19 @@ def test_gate_summary_and_run_state_machine() -> None:
     )
     assert state.status == "INIT"
     assert state.brief is None
+    assert state.memory is None
     assert state.budget == BudgetState()
     assert state.budget.usd_spent == 0.0
+
+    dup = RunState(
+        run_id="run_dup",
+        profile="sample",
+        status="FAILED_DUPLICATE_TOPIC",
+        created_at=now,
+        updated_at=now,
+        raw_prompt="brief",
+    )
+    assert dup.status == "FAILED_DUPLICATE_TOPIC"
 
     with pytest.raises(ValidationError):
         RunState(

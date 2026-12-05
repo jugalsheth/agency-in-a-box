@@ -2,13 +2,22 @@
   {
     "id": "T1",
     "topic": "Zone 2 without a watch",
-    "last_used": "2026-03-01",
-    "cooldown_days": 14
+    "keywords": ["zone", "2", "watch", "heart"],
+    "covered_at": "2026-03-31",
+    "run_id": "run_sample_t1"
   },
   {
     "id": "T2",
-    "topic": "Protein at breakfast",
-    "last_used": "2026-02-20",
-    "cooldown_days": 14
+    "topic": "Zone 2 pacing cues",
+    "keywords": ["zone", "2", "pacing"],
+    "covered_at": "2026-03-15",
+    "run_id": "run_sample_t2"
+  },
+  {
+    "id": "T3",
+    "topic": "Morning mobility flow",
+    "keywords": ["mobility", "hips", "flow"],
+    "covered_at": "2026-04-02",
+    "run_id": "run_sample_t3"
   }
 ]
