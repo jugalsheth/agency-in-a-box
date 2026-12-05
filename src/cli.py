@@ -15,17 +15,20 @@ from rich.text import Text
 
 from src.config import ProfileName, load_config
 from src.derivatives import check_claim_fidelity, generate_derivatives
+from src.feedback import summarize_feedback
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
-from src.schemas import MemoryLookupResult, MomentItem, RunState, TopicEntry
+from src.schemas import FeedbackSummary, MemoryLookupResult, MomentItem, RunState, TopicEntry
 from src.trace import TraceLedger
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 memory_app = typer.Typer(help="Memory bank inspection")
 app.add_typer(memory_app, name="memory")
+feedback_app = typer.Typer(help="Aggregate human review feedback")
+app.add_typer(feedback_app, name="feedback")
 console = Console()
 
 
@@ -417,6 +420,88 @@ def memory_status_cmd(
     store = MemoryStore(cfg.profile_dir)
     console.print(_moments_status_table(store.list_moments(), as_of_date))
     console.print(_topics_status_table(store.list_topics(), as_of_date))
+
+
+def _verdict_table(summary: FeedbackSummary) -> Table:
+    table = Table(title="Verdict totals")
+    table.add_column("Verdict")
+    table.add_column("Count", justify="right")
+    vc = summary.verdict_counts
+    table.add_row("approved", str(vc.approved))
+    table.add_row("approved_with_edits", str(vc.approved_with_edits))
+    table.add_row("rejected", str(vc.rejected))
+    return table
+
+
+def _failure_tag_table(summary: FeedbackSummary) -> Table:
+    table = Table(title="Failure tags")
+    table.add_column("Tag")
+    table.add_column("Count", justify="right")
+    for item in summary.failure_tag_counts:
+        table.add_row(item.tag, str(item.count))
+    if not summary.failure_tag_counts:
+        table.add_row("(none)", "0")
+    return table
+
+
+def _proposals_table(summary: FeedbackSummary) -> Table:
+    table = Table(title="Rule proposals")
+    table.add_column("Tag")
+    table.add_column("Count", justify="right")
+    table.add_column("Target")
+    table.add_column("Suggested addition")
+    for prop in summary.proposals:
+        table.add_row(
+            prop.failure_tag,
+            str(prop.occurrences),
+            prop.target,
+            prop.suggested_addition,
+        )
+    if not summary.proposals:
+        table.add_row("(none)", "—", "—", "No tags met --min-count")
+    return table
+
+
+@feedback_app.command("summary")
+def feedback_summary_cmd(
+    profile: Optional[str] = typer.Option(
+        None,
+        "--profile",
+        help="Only include runs whose state.json profile matches",
+    ),
+    runs_dir: Optional[Path] = typer.Option(
+        None,
+        "--runs-dir",
+        help="Runs directory (default: <repo>/runs)",
+    ),
+    min_count: int = typer.Option(
+        2,
+        "--min-count",
+        help="Minimum tag occurrences before emitting a RuleProposal",
+    ),
+) -> None:
+    """Aggregate human_feedback.json and propose non-destructive rule patches."""
+    root = _repo_root()
+    target_runs = runs_dir if runs_dir is not None else root / "runs"
+    summary = summarize_feedback(
+        target_runs,
+        profile=profile,
+        min_count=min_count,
+    )
+    console.print(
+        Panel(
+            (
+                f"runs_scanned={summary.runs_scanned}  "
+                f"feedback_files={summary.feedback_files_found}  "
+                f"profile={summary.profile_filter or '(all)'}  "
+                f"min_count={min_count}"
+            ),
+            title="Feedback summary",
+        )
+    )
+    console.print(_verdict_table(summary))
+    console.print(_failure_tag_table(summary))
+    console.print(_proposals_table(summary))
 
 
 if __name__ == "__main__":

@@ -11,18 +11,24 @@ from src.schemas import (
     ApprovalManifest,
     BudgetState,
     ContentBrief,
+    DiffSample,
     DraftAttempt,
+    FeedbackSummary,
     GateSummary,
     HumanFeedback,
     JudgeDimensionScore,
     JudgeVerdict,
+    RationalePhrase,
+    RuleProposal,
     RunState,
     SourceItem,
+    TagCount,
     Tier0Result,
     Tier0Violation,
     Tier1Check,
     Tier1Result,
     ToolResult,
+    VerdictCounts,
 )
 
 
@@ -235,7 +241,20 @@ def _annotation_is_raw_dict(annotation: Any) -> bool:
 
 def test_structured_output_schemas_are_strict_mode_safe() -> None:
     """No raw dict[str, Any] in response_format candidates."""
-    for model in (ToolResult, SourceItem, ContentBrief, Tier1Result, JudgeVerdict, RunState):
+    for model in (
+        ToolResult,
+        SourceItem,
+        ContentBrief,
+        Tier1Result,
+        JudgeVerdict,
+        RunState,
+        VerdictCounts,
+        TagCount,
+        RationalePhrase,
+        DiffSample,
+        RuleProposal,
+        FeedbackSummary,
+    ):
         assert issubclass(model, BaseModel)
         for name, field in model.model_fields.items():
             assert isinstance(field, FieldInfo)

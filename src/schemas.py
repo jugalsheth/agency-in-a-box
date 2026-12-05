@@ -222,3 +222,46 @@ class ClaimFidelityResult(BaseModel):
     passed: bool
     novel_claims: list[str] = Field(default_factory=list)
     missing_claims: list[str] = Field(default_factory=list)
+
+
+# --- Feedback Loop / Rule Proposals ---
+
+class VerdictCounts(BaseModel):
+    approved: int = 0
+    approved_with_edits: int = 0
+    rejected: int = 0
+
+
+class TagCount(BaseModel):
+    tag: str
+    count: int
+
+
+class RationalePhrase(BaseModel):
+    phrase: str
+    count: int
+
+
+class DiffSample(BaseModel):
+    run_id: str
+    unified_diff: str
+
+
+class RuleProposal(BaseModel):
+    failure_tag: str
+    occurrences: int
+    target: Literal["brand.md", "gatekeeper.md", "tier0"]
+    suggested_addition: str
+    sample_rationales: list[str]
+    sample_run_ids: list[str]
+
+
+class FeedbackSummary(BaseModel):
+    profile_filter: str | None = None
+    runs_scanned: int
+    feedback_files_found: int
+    verdict_counts: VerdictCounts
+    failure_tag_counts: list[TagCount]
+    top_rationale_phrases: list[RationalePhrase]
+    sample_diffs: list[DiffSample]
+    proposals: list[RuleProposal]
