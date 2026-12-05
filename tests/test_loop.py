@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import shutil
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,9 @@ GOOD_DRAFT = (REPO_ROOT / "evals" / "fixtures" / "draft_good_walking_reel.txt").
 BAD_DRAFT = (REPO_ROOT / "evals" / "fixtures" / "draft_word_band_over.txt").read_text(
     encoding="utf-8"
 )
+AS_OF = date(2026, 4, 5)
+DUP_PROMPT = "Zone 2 training without a watch for heart rate"
+COOLDOWN_PROMPT = "Lady Bird dawn bridges walk recovery"
 
 TERMINAL = {
     "PASSED_GATE",
@@ -52,7 +56,19 @@ def _role() -> RoleConfig:
     )
 
 
-def _config(tmp_path: Path, *, max_usd: float = 0.25, max_rounds: int = 3) -> AppConfig:
+def _profile_copy(tmp_path: Path) -> Path:
+    dest = tmp_path / "profile"
+    shutil.copytree(SAMPLE_PROFILE, dest)
+    return dest
+
+
+def _config(
+    tmp_path: Path,
+    *,
+    max_usd: float = 0.25,
+    max_rounds: int = 3,
+    profile_dir: Path | None = None,
+) -> AppConfig:
     r = _role()
     return AppConfig(
         budgets=Budgets(
@@ -65,7 +81,7 @@ def _config(tmp_path: Path, *, max_usd: float = 0.25, max_rounds: int = 3) -> Ap
         ),
         roles={"curator": r, "drafter": r, "gate_tier1": r, "gate_judge": r},
         profile="sample",
-        profile_dir=SAMPLE_PROFILE,
+        profile_dir=profile_dir or SAMPLE_PROFILE,
         config_path=tmp_path / "config.yaml",
     )
 
@@ -373,6 +389,66 @@ def test_cli_run_resume_and_replay_from_options_exist() -> None:
     assert "--resume" in help_text
     assert "--replay-from" in help_text
     assert "--profile" in help_text
+    assert "--force" in help_text
+    assert "--as-of" in help_text
+
+
+def test_duplicate_topic_stops_before_any_llm_calls(tmp_path: Path) -> None:
+    runs_dir = tmp_path / "runs"
+    profile = _profile_copy(tmp_path)
+    client = FakeClient(drafts=[GOOD_DRAFT])
+    loop = AgencyLoop(_config(tmp_path, profile_dir=profile), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start(DUP_PROMPT, run_id="run_dup", as_of=AS_OF, force=False)
+
+    assert state.status == "FAILED_DUPLICATE_TOPIC"
+    assert client.calls == []
+    assert state.memory is not None
+    assert state.memory.duplicate_topic is not None
+    assert state.memory.duplicate_topic.topic_id == "T1"
+    reason = state.termination_reason or ""
+    assert "T1" in reason
+    assert "2026-03-31" in reason
+    assert "5" in reason
+    loaded = RunState.model_validate_json(
+        (runs_dir / "run_dup" / "state.json").read_text(encoding="utf-8")
+    )
+    assert loaded.status == "FAILED_DUPLICATE_TOPIC"
+    assert loaded.memory is not None
+    assert loaded.memory.duplicate_topic is not None
+    assert loaded.memory.duplicate_topic.topic_id == "T1"
+
+
+def test_force_overrides_duplicate_topic_and_drafts(tmp_path: Path) -> None:
+    runs_dir = tmp_path / "runs"
+    profile = _profile_copy(tmp_path)
+    client = FakeClient(drafts=[GOOD_DRAFT])
+    loop = AgencyLoop(_config(tmp_path, profile_dir=profile), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start(DUP_PROMPT, run_id="run_force", as_of=AS_OF, force=True)
+
+    assert "drafter" in client.calls
+    assert state.status != "FAILED_DUPLICATE_TOPIC"
+    assert state.status in TERMINAL | {"PASSED_GATE"}
+    assert state.memory is not None
+    assert state.memory.duplicate_topic is not None
+    assert state.memory.duplicate_topic.topic_id == "T1"
+
+
+def test_cooldown_moment_excluded_from_allowed_moment_ids(tmp_path: Path) -> None:
+    runs_dir = tmp_path / "runs"
+    profile = _profile_copy(tmp_path)
+    client = FakeClient(drafts=[GOOD_DRAFT])
+    loop = AgencyLoop(_config(tmp_path, profile_dir=profile), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start(COOLDOWN_PROMPT, run_id="run_cool", as_of=AS_OF, force=False)
+
+    assert state.status != "FAILED_DUPLICATE_TOPIC"
+    assert state.brief is not None
+    assert state.memory is not None
+    assert "M1" not in state.brief.allowed_moment_ids
+    assert any(r.moment_id == "M1" for r in state.memory.moment_refusals)
+    assert state.brief.allowed_moment_ids == [m.id for m in state.memory.moments]
 
 
 def test_tier2_skipped_when_tier0_fails(tmp_path: Path) -> None:

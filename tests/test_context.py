@@ -9,11 +9,15 @@ from src.schemas import (
     GateSummary,
     JudgeDimensionScore,
     JudgeVerdict,
+    MemoryLookupResult,
+    MomentItem,
+    MomentRefusal,
     SourceItem,
     Tier0Result,
     Tier0Violation,
     Tier1Check,
     Tier1Result,
+    VoiceExemplar,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -201,3 +205,52 @@ def test_revision_includes_tier2_actionable_revisions_and_failed_dimensions() ->
     assert "hook never names the viewer" in user
     assert "hook fails floor; rewrite required" in user
     assert "rewrite" in user.lower() or "do not repeat" in user.lower()
+
+
+def test_exemplars_appear_in_system_prefix_not_user() -> None:
+    memory = MemoryLookupResult(
+        exemplars=[
+            VoiceExemplar(
+                format_type="walking_reel",
+                filename="01-bridge-count.md",
+                text="EXEMPLAR_MARKER_XYZ",
+            )
+        ]
+    )
+    builder = ContextBuilder(SAMPLE_PROFILE)
+    messages = builder.build_drafter_messages(_brief(), memory=memory)
+    system = messages[0]["content"]
+    user = messages[1]["content"]
+    assert "EXEMPLAR_MARKER_XYZ" in system
+    assert "EXEMPLAR_MARKER_XYZ" not in user
+
+
+def test_selected_and_refused_moments_in_user_context() -> None:
+    selected = MomentItem(
+        id="M2",
+        title="Garage kettlebell Tuesday",
+        summary="UNIQUE_SELECTED_SUMMARY_ABC",
+        tags=["kettlebell"],
+        banked_at="2026-02-03",
+        last_used_at=None,
+        cooldown_days=14,
+        use_count=0,
+    )
+    refused = MomentRefusal(
+        moment_id="M1",
+        title="Lady Bird Lake dawn loop",
+        last_used_at="2026-04-01",
+        remaining_cooldown_days=3,
+        reason="Moment M1 on cooldown: last used 2026-04-01, 3 days remaining",
+    )
+    memory = MemoryLookupResult(moments=[selected], moment_refusals=[refused])
+    builder = ContextBuilder(SAMPLE_PROFILE)
+    messages = builder.build_drafter_messages(_brief(), memory=memory)
+    system = messages[0]["content"]
+    user = messages[1]["content"]
+    assert "M2" in user
+    assert "UNIQUE_SELECTED_SUMMARY_ABC" in user
+    assert "M1" in user
+    assert "3 days remaining" in user or refused.reason in user
+    assert "unbanked" in user.lower() or "invent" in user.lower()
+    assert "UNIQUE_SELECTED_SUMMARY_ABC" not in system

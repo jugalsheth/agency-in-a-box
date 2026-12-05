@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
@@ -11,10 +11,12 @@ from src.context import ContextBuilder
 from src.gate_deterministic import run_tier0
 from src.gate_judge import run_tier1, run_tier2
 from src.llm import ModelResponse
+from src.memory import MemoryStore
 from src.schemas import (
     ContentBrief,
     DraftAttempt,
     GateSummary,
+    MemoryLookupResult,
     RunState,
     RunStatus,
 )
@@ -53,9 +55,17 @@ class AgencyLoop:
         self._context = ContextBuilder(config.profile_dir)
         self._run_started_at: float | None = None
 
-    def start(self, raw_prompt: str, *, run_id: str | None = None) -> RunState:
+    def start(
+        self,
+        raw_prompt: str,
+        *,
+        run_id: str | None = None,
+        as_of: date | None = None,
+        force: bool = False,
+    ) -> RunState:
         rid = run_id or f"run_{uuid.uuid4().hex[:12]}"
         now = _utc_now()
+        effective_as_of = as_of or now.date()
         state = RunState(
             run_id=rid,
             profile=self._config.profile,
@@ -66,12 +76,15 @@ class AgencyLoop:
         )
         self._run_started_at = time.perf_counter()
         self._save(state)
-        return self._continue(state)
+        blocked = self._maybe_fail_duplicate(state, as_of=effective_as_of, force=force)
+        if blocked:
+            return blocked
+        return self._continue(state, as_of=effective_as_of)
 
-    def resume(self, run_id: str) -> RunState:
+    def resume(self, run_id: str, *, as_of: date | None = None) -> RunState:
         state = self._load(run_id)
         self._run_started_at = time.perf_counter() - state.budget.elapsed_seconds
-        return self._continue(state)
+        return self._continue(state, as_of=as_of or _utc_now().date())
 
     def replay_from_gate(self, run_id: str) -> RunState:
         state = self._load(run_id)
@@ -85,12 +98,45 @@ class AgencyLoop:
         self._run_started_at = time.perf_counter() - state.budget.elapsed_seconds
         return self._after_draft(state, draft)
 
-    def _continue(self, state: RunState) -> RunState:
+    def _maybe_fail_duplicate(
+        self,
+        state: RunState,
+        *,
+        as_of: date,
+        force: bool,
+    ) -> RunState | None:
+        store = MemoryStore(self._config.profile_dir)
+        match = store.check_duplicate_topic(state.raw_prompt, as_of=as_of)
+        if match is None or force:
+            return None
+        state.memory = MemoryLookupResult(duplicate_topic=match)
+        reason = (
+            f"duplicate topic {match.topic_id} covered {match.covered_at} "
+            f"({match.days_ago} days ago)"
+        )
+        return self._fail(state, "FAILED_DUPLICATE_TOPIC", reason)
+
+    def _apply_memory(self, state: RunState, *, as_of: date) -> RunState:
+        assert state.brief is not None
+        store = MemoryStore(self._config.profile_dir)
+        memory = store.lookup(
+            brief_text=state.raw_prompt,
+            format_type=state.brief.format_type,
+            as_of=as_of,
+        )
+        state.memory = memory
+        state.brief.allowed_moment_ids = [m.id for m in memory.moments]
+        self._save(state)
+        return state
+
+    def _continue(self, state: RunState, *, as_of: date | None = None) -> RunState:
+        effective_as_of = as_of or _utc_now().date()
         if state.status in {
             "PASSED_GATE",
             "FAILED_MAX_ROUNDS",
             "FAILED_CIRCUIT_BREAKER",
             "FAILED_BUDGET",
+            "FAILED_DUPLICATE_TOPIC",
             "APPROVED",
             "REJECTED",
         }:
@@ -102,17 +148,21 @@ class AgencyLoop:
                 return blocked
             state = self._curate(state)
 
-        if state.status == "FAILED_BUDGET":
+        if state.status in {"FAILED_BUDGET", "FAILED_DUPLICATE_TOPIC"}:
             return state
 
         if state.brief is None:
             raise ValueError("brief missing after curation")
+
+        if state.memory is None:
+            state = self._apply_memory(state, as_of=effective_as_of)
 
         while state.status not in {
             "PASSED_GATE",
             "FAILED_MAX_ROUNDS",
             "FAILED_CIRCUIT_BREAKER",
             "FAILED_BUDGET",
+            "FAILED_DUPLICATE_TOPIC",
         }:
             if state.budget.rounds_used >= self._config.budgets.max_rounds:
                 return self._fail(state, "FAILED_MAX_ROUNDS", "max rounds exhausted")
@@ -168,6 +218,7 @@ class AgencyLoop:
             state.brief,
             latest_draft=latest_draft,
             gate=gate,
+            memory=state.memory,
         )
         self._set_status(state, "DRAFTING")
         resp = self._client.complete("drafter", messages, step="draft")

@@ -13,11 +13,15 @@ from src.schemas import (
     GateSummary,
     JudgeDimensionScore,
     JudgeVerdict,
+    MemoryLookupResult,
+    MomentItem,
+    MomentRefusal,
     RunState,
     SourceItem,
     Tier0Result,
     Tier1Check,
     Tier1Result,
+    VoiceExemplar,
 )
 
 
@@ -139,3 +143,85 @@ def test_inspect_renders_timeline_and_scorecard(tmp_path: Path, monkeypatch) -> 
     assert "draft" in out.lower() or "drafter" in out.lower()
     assert "USD" in out or "usd" in out.lower() or "0.001" in out
     assert "friend_test" in out or "Judge" in out or "/30" in out
+
+
+def test_inspect_renders_memory_panel_when_present(tmp_path: Path, monkeypatch) -> None:
+    run_id = "run_mem_inspect"
+    runs = tmp_path / "runs" / run_id
+    runs.mkdir(parents=True)
+    now = datetime.now(timezone.utc)
+    brief = ContentBrief(
+        topic="t",
+        format_type="walking_reel",
+        angle="a",
+        target_word_min=80,
+        target_word_max=140,
+        sources=[
+            SourceItem(
+                id="S1",
+                url="https://example.com",
+                title="T",
+                verified_facts=["f"],
+                raw_excerpt="e",
+            )
+        ],
+        allowed_moment_ids=["M2"],
+    )
+    memory = MemoryLookupResult(
+        duplicate_topic=None,
+        moments=[
+            MomentItem(
+                id="M2",
+                title="Garage kettlebell Tuesday",
+                summary="Twenty minutes, open door.",
+                tags=["kettlebell"],
+                banked_at="2026-02-03",
+                last_used_at=None,
+                cooldown_days=14,
+                use_count=0,
+            )
+        ],
+        moment_refusals=[
+            MomentRefusal(
+                moment_id="M1",
+                title="Lady Bird Lake dawn loop",
+                last_used_at="2026-04-01",
+                remaining_cooldown_days=3,
+                reason="Moment M1 on cooldown: last used 2026-04-01, 3 days remaining",
+            )
+        ],
+        exemplars=[
+            VoiceExemplar(
+                format_type="walking_reel",
+                filename="01-bridge-count.md",
+                text="bridge exemplar body",
+            )
+        ],
+    )
+    state = RunState(
+        run_id=run_id,
+        profile="sample",
+        status="PASSED_GATE",
+        created_at=now,
+        updated_at=now,
+        raw_prompt="inspect memory",
+        brief=brief,
+        attempts=[],
+        final_draft="final draft",
+        memory=memory,
+    )
+    (runs / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
+    (runs / "trace.jsonl").write_text("", encoding="utf-8")
+
+    monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["inspect", run_id])
+    assert result.exit_code == 0, result.stdout + result.stderr
+    out = result.stdout
+    assert "memory" in out.lower()
+    assert "M2" in out
+    assert "M1" in out
+    assert "cooldown" in out.lower() or "3 days" in out or "remaining" in out.lower()
+    assert "01-bridge-count.md" in out
+    assert "duplicate" in out.lower() or "no duplicate" in out.lower() or "clear" in out.lower()

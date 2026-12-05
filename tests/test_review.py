@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,13 +11,42 @@ from typer.testing import CliRunner
 from src.cli import app
 from src.publish_check import content_sha256, load_approval_manifest
 from src.review import apply_review
-from src.schemas import HumanFeedback, RunState
+from src.schemas import ContentBrief, HumanFeedback, RunState, SourceItem
 
 WHEN = datetime(2026, 12, 4, 18, 0, tzinfo=timezone.utc)
 SHA = "a" * 40
+REPO = Path(__file__).resolve().parents[1]
+SAMPLE = REPO / "examples" / "sample-creator"
 
 
-def _seed(runs: Path, run_id: str, draft: str, *, status: str = "PASSED_GATE") -> None:
+def _brief(*, allowed: list[str] | None = None, topic: str = "Cold plunge after Zone 2") -> ContentBrief:
+    return ContentBrief(
+        topic=topic,
+        format_type="walking_reel",
+        angle="recovery",
+        target_word_min=80,
+        target_word_max=140,
+        sources=[
+            SourceItem(
+                id="S1",
+                url="https://example.com",
+                title="T",
+                verified_facts=["f"],
+                raw_excerpt="e",
+            )
+        ],
+        allowed_moment_ids=allowed or ["M2"],
+    )
+
+
+def _seed(
+    runs: Path,
+    run_id: str,
+    draft: str,
+    *,
+    status: str = "PASSED_GATE",
+    brief: ContentBrief | None = None,
+) -> None:
     now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
     state = RunState(
         run_id=run_id,
@@ -24,6 +55,7 @@ def _seed(runs: Path, run_id: str, draft: str, *, status: str = "PASSED_GATE") -
         created_at=now,
         updated_at=now,
         raw_prompt="why easy walks",
+        brief=brief,
         final_draft=draft,
     )
     run_dir = runs / run_id
@@ -31,7 +63,13 @@ def _seed(runs: Path, run_id: str, draft: str, *, status: str = "PASSED_GATE") -
     (run_dir / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
 
 
-def _review(runs: Path, run_id: str, **kwargs: object) -> HumanFeedback:
+def _profile(tmp_path: Path) -> Path:
+    dest = tmp_path / "sample-creator"
+    shutil.copytree(SAMPLE, dest)
+    return dest
+
+
+def _review(runs: Path, run_id: str, *, profile_dir: Path, **kwargs: object) -> HumanFeedback:
     payload: dict[str, object] = {
         "action": "approve",
         "rationale": "ship it",
@@ -40,16 +78,19 @@ def _review(runs: Path, run_id: str, **kwargs: object) -> HumanFeedback:
         "failure_tags": None,
         "rule_commit_sha": SHA,
         "reviewed_at": WHEN,
+        "profile_dir": profile_dir,
     }
     payload.update(kwargs)
+    payload["profile_dir"] = profile_dir
     return apply_review(run_id, **payload)  # type: ignore[arg-type]
 
 
 def test_approve_writes_feedback_manifest_and_approved_state(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
     draft = "alpha beta"
     _seed(runs, "run_ok", draft)
-    feedback = _review(runs, "run_ok")
+    feedback = _review(runs, "run_ok", profile_dir=profile)
     assert isinstance(feedback, HumanFeedback)
     assert feedback.verdict == "approved"
     assert feedback.unified_diff == ""
@@ -67,12 +108,14 @@ def test_approve_writes_feedback_manifest_and_approved_state(tmp_path: Path) -> 
 
 def test_edit_writes_unified_diff_and_hashes_edited_text(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
     original = "alpha beta"
     edited = "alpha gamma"
     _seed(runs, "run_edit", original)
     feedback = _review(
         runs,
         "run_edit",
+        profile_dir=profile,
         action="edit",
         rationale="tightened the line",
         edited_text=edited,
@@ -93,15 +136,17 @@ def test_edit_writes_unified_diff_and_hashes_edited_text(tmp_path: Path) -> None
 
     _seed(runs, "run_noop", original)
     with pytest.raises(ValueError):
-        _review(runs, "run_noop", action="edit", edited_text=original)
+        _review(runs, "run_noop", profile_dir=profile, action="edit", edited_text=original)
 
 
 def test_reject_records_failure_tags_and_skips_manifest(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
     _seed(runs, "run_no", "alpha beta")
     feedback = _review(
         runs,
         "run_no",
+        profile_dir=profile,
         action="reject",
         rationale="too hype",
         failure_tags=["voice_fidelity"],
@@ -118,22 +163,33 @@ def test_reject_records_failure_tags_and_skips_manifest(tmp_path: Path) -> None:
 
 def test_reject_requires_tags_and_rationale(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
     _seed(runs, "run_tags", "alpha beta")
     with pytest.raises(ValueError):
-        _review(runs, "run_tags", action="reject", rationale="nope", failure_tags=[])
+        _review(
+            runs, "run_tags", profile_dir=profile, action="reject", rationale="nope", failure_tags=[]
+        )
     with pytest.raises(ValueError):
-        _review(runs, "run_tags", action="reject", rationale="   ", failure_tags=["voice_fidelity"])
+        _review(
+            runs,
+            "run_tags",
+            profile_dir=profile,
+            action="reject",
+            rationale="   ",
+            failure_tags=["voice_fidelity"],
+        )
     with pytest.raises(ValueError):
-        _review(runs, "run_tags", action="approve", rationale="  ")
+        _review(runs, "run_tags", profile_dir=profile, action="approve", rationale="  ")
     assert not (runs / "run_tags" / "human_feedback.json").exists()
 
 
 def test_review_refuses_run_that_has_not_passed_gate(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
     _seed(runs, "run_draft", "alpha beta", status="DRAFTING")
     before = sorted(p.name for p in (runs / "run_draft").iterdir())
     with pytest.raises(ValueError):
-        _review(runs, "run_draft")
+        _review(runs, "run_draft", profile_dir=profile)
     after = sorted(p.name for p in (runs / "run_draft").iterdir())
     assert after == before
     assert "human_feedback.json" not in after
@@ -145,9 +201,12 @@ def test_cli_review_approve_then_verify_hash_rejects_one_word_edit(
 ) -> None:
     run_id = "run_cli"
     draft = "alpha beta"
-    _seed(tmp_path / "runs", run_id, draft)
+    profile = _profile(tmp_path)
+    _seed(tmp_path / "runs", run_id, draft, brief=_brief())
     monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
     monkeypatch.setattr("src.cli.current_rule_commit_sha", lambda root: "c" * 40)
+    cfg = type("Cfg", (), {"profile_dir": profile, "profile": "sample"})()
+    monkeypatch.setattr("src.cli.load_config", lambda **kwargs: cfg)
 
     runner = CliRunner()
     reviewed = runner.invoke(app, ["review", run_id], input="approve\nship it\n")
@@ -164,3 +223,70 @@ def test_cli_review_approve_then_verify_hash_rejects_one_word_edit(
     blob = (bad.stdout or "") + (bad.stderr or "")
     assert bad.exit_code == 1
     assert "mismatch" in blob.lower()
+
+
+def test_approve_writes_memory_on_tmp_profile_not_repo(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
+    before_moments = json.loads((SAMPLE / "state" / "moments.json").read_text())
+    before_topics = json.loads((SAMPLE / "state" / "topics.json").read_text())
+    draft = "alpha beta"
+    _seed(runs, "run_mem_ok", draft, brief=_brief(allowed=["M2"]))
+
+    _review(runs, "run_mem_ok", profile_dir=profile)
+
+    moments = json.loads((profile / "state" / "moments.json").read_text())
+    topics = json.loads((profile / "state" / "topics.json").read_text())
+    m2 = next(m for m in moments if m["id"] == "M2")
+    assert m2["use_count"] == 1
+    assert m2["last_used_at"] == "2026-12-04"
+    assert topics[-1]["topic"] == "Cold plunge after Zone 2"
+    assert topics[-1]["run_id"] == "run_mem_ok"
+    assert json.loads((SAMPLE / "state" / "moments.json").read_text()) == before_moments
+    assert json.loads((SAMPLE / "state" / "topics.json").read_text()) == before_topics
+
+
+def test_edit_also_records_approval_memory(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
+    _seed(runs, "run_mem_edit", "alpha beta", brief=_brief(allowed=["M2"]))
+
+    _review(
+        runs,
+        "run_mem_edit",
+        action="edit",
+        rationale="tightened",
+        edited_text="alpha gamma",
+        profile_dir=profile,
+    )
+
+    moments = json.loads((profile / "state" / "moments.json").read_text())
+    topics = json.loads((profile / "state" / "topics.json").read_text())
+    m2 = next(m for m in moments if m["id"] == "M2")
+    assert m2["use_count"] == 1
+    assert m2["last_used_at"] == "2026-12-04"
+    assert topics[-1]["run_id"] == "run_mem_edit"
+
+
+def test_reject_does_not_mutate_moments_or_topics(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
+    before_m = (profile / "state" / "moments.json").read_bytes()
+    before_t = (profile / "state" / "topics.json").read_bytes()
+    repo_m = (SAMPLE / "state" / "moments.json").read_bytes()
+    repo_t = (SAMPLE / "state" / "topics.json").read_bytes()
+    _seed(runs, "run_mem_no", "alpha beta", brief=_brief(allowed=["M2"]))
+
+    _review(
+        runs,
+        "run_mem_no",
+        action="reject",
+        rationale="too hype",
+        failure_tags=["voice_fidelity"],
+        profile_dir=profile,
+    )
+
+    assert (profile / "state" / "moments.json").read_bytes() == before_m
+    assert (profile / "state" / "topics.json").read_bytes() == before_t
+    assert (SAMPLE / "state" / "moments.json").read_bytes() == repo_m
+    assert (SAMPLE / "state" / "topics.json").read_bytes() == repo_t

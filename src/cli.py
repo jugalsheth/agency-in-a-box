@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from difflib import unified_diff
 from pathlib import Path
 from typing import Optional
@@ -19,7 +19,7 @@ from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
-from src.schemas import RunState
+from src.schemas import MemoryLookupResult, RunState
 from src.trace import TraceLedger
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -54,6 +54,15 @@ def smoke(role: str = "curator") -> None:
     console.print(f"trace={trace_path}")
 
 
+def _parse_as_of(value: str | None) -> date | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise typer.BadParameter("--as-of must be YYYY-MM-DD") from exc
+
+
 @app.command("run")
 def run_cmd(
     profile: ProfileName = typer.Option("sample", "--profile"),
@@ -63,6 +72,12 @@ def run_cmd(
         None,
         "--replay-from",
         help="Step to replay from (e.g. gate). Pass run_id as argument.",
+    ),
+    force: bool = typer.Option(False, "--force", help="Bypass duplicate-topic stop"),
+    as_of: Optional[str] = typer.Option(
+        None,
+        "--as-of",
+        help="Memory as-of date YYYY-MM-DD (default: today UTC)",
     ),
     run_id: Optional[str] = typer.Argument(
         None,
@@ -74,6 +89,7 @@ def run_cmd(
     root = _repo_root()
     cfg = load_config(profile=profile, repo_root=root)
     runs_dir = root / "runs"
+    as_of_date = _parse_as_of(as_of)
 
     if resume:
         rid = resume
@@ -81,7 +97,7 @@ def run_cmd(
         ledger = TraceLedger(trace_path)
         client = ModelClient(cfg, run_id=rid, ledger=ledger)
         loop = AgencyLoop(cfg, client, runs_dir)
-        state = loop.resume(rid)
+        state = loop.resume(rid, as_of=as_of_date)
     elif replay_from:
         if replay_from != "gate":
             raise typer.BadParameter("--replay-from only supports 'gate' in Phase 1")
@@ -101,7 +117,7 @@ def run_cmd(
         ledger = TraceLedger(trace_path)
         client = ModelClient(cfg, run_id=rid, ledger=ledger)
         loop = AgencyLoop(cfg, client, runs_dir)
-        state = loop.start(brief, run_id=rid)
+        state = loop.start(brief, run_id=rid, as_of=as_of_date, force=force)
 
     console.print(f"[bold]run_id[/bold]={state.run_id} status={state.status}")
     console.print(f"state={runs_dir / state.run_id / 'state.json'}")
@@ -181,6 +197,9 @@ def inspect_cmd(run_id: str) -> None:
     diff_text = "\n".join(diff_lines) if diff_lines else "(no diff — single draft or identical)"
     console.print(Panel(Text(diff_text), title="Unified diff Draft 1 → Final"))
 
+    if state.memory is not None:
+        console.print(_memory_panel(state.memory))
+
     latest = state.attempts[-1].gate if state.attempts else None
     tier2 = latest.tier2 if latest else None
     if tier2 is None:
@@ -204,6 +223,29 @@ def inspect_cmd(run_id: str) -> None:
         console.print(f"summary: {tier2.summary}")
 
 
+def _memory_panel(memory: MemoryLookupResult) -> Panel:
+    lines: list[str] = []
+    if memory.duplicate_topic is None:
+        lines.append("Duplicate check: clear (no duplicate)")
+    else:
+        dup = memory.duplicate_topic
+        lines.append(
+            f"Duplicate check: HIT {dup.topic_id} ({dup.topic}) "
+            f"covered {dup.covered_at}, {dup.days_ago} days ago"
+        )
+    selected = ", ".join(m.id for m in memory.moments) or "(none)"
+    lines.append(f"Selected moments: {selected}")
+    if memory.moment_refusals:
+        lines.append("Refused cooldown moments:")
+        for refusal in memory.moment_refusals:
+            lines.append(f"  - {refusal.moment_id}: {refusal.reason}")
+    else:
+        lines.append("Refused cooldown moments: (none)")
+    exemplar_ids = ", ".join(e.filename for e in memory.exemplars) or "(none)"
+    lines.append(f"Loaded exemplar IDs: {exemplar_ids}")
+    return Panel("\n".join(lines), title="Memory")
+
+
 def _prompt_review() -> tuple[str, str, str | None, list[str] | None]:
     action = typer.prompt("Action [approve/edit/reject]").strip().lower()
     rationale = typer.prompt("Rationale")
@@ -218,15 +260,20 @@ def _prompt_review() -> tuple[str, str, str | None, list[str] | None]:
 
 
 @app.command("review")
-def review_cmd(run_id: str) -> None:
+def review_cmd(
+    run_id: str,
+    profile: ProfileName = typer.Option("sample", "--profile"),
+) -> None:
     """Approve, edit, or reject a gate-passed draft."""
     root = _repo_root()
+    cfg = load_config(profile=profile, repo_root=root)
     action, rationale, edited_text, failure_tags = _prompt_review()
     apply_review(
         run_id,
         action=action,  # type: ignore[arg-type]
         rationale=rationale,
         runs_dir=root / "runs",
+        profile_dir=cfg.profile_dir,
         edited_text=edited_text,
         failure_tags=failure_tags,
         rule_commit_sha=current_rule_commit_sha(root),

@@ -1,14 +1,76 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from difflib import unified_diff
 from pathlib import Path
 from typing import Literal
 
+from src.memory import MemoryStore
 from src.publish_check import canonicalize, write_approval_manifest
 from src.schemas import HumanFeedback, RunState
 
 ReviewAction = Literal["approve", "edit", "reject"]
+
+_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "to",
+        "of",
+        "in",
+        "on",
+        "for",
+        "with",
+        "without",
+        "at",
+        "is",
+        "are",
+        "be",
+        "by",
+        "from",
+        "it",
+        "this",
+        "that",
+        "as",
+        "your",
+        "you",
+        "my",
+        "me",
+        "we",
+        "our",
+        "their",
+        "them",
+        "i",
+        "into",
+        "over",
+        "under",
+        "near",
+        "after",
+        "before",
+        "about",
+        "up",
+        "out",
+        "so",
+        "if",
+        "than",
+        "then",
+        "just",
+        "only",
+        "also",
+        "can",
+        "do",
+        "does",
+        "did",
+        "not",
+        "no",
+        "yes",
+    }
+)
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 def apply_review(
@@ -17,6 +79,7 @@ def apply_review(
     action: ReviewAction,
     rationale: str,
     runs_dir: Path,
+    profile_dir: Path,
     edited_text: str | None = None,
     failure_tags: list[str] | None = None,
     rule_commit_sha: str,
@@ -29,7 +92,9 @@ def apply_review(
     approved = _resolve_text(state, action, edited_text)
     feedback = _feedback(run_id, action, cleaned, tags, state, approved, reviewed_at)
     _write_model(runs_dir / run_id / "human_feedback.json", feedback)
-    _persist_decision(state, action, approved, runs_dir, rule_commit_sha, reviewed_at)
+    _persist_decision(
+        state, action, approved, runs_dir, profile_dir, rule_commit_sha, reviewed_at
+    )
     return feedback
 
 
@@ -108,11 +173,34 @@ def _unified(before: str, after: str) -> str:
     return "\n".join(lines)
 
 
+def _topic_keywords(topic: str) -> list[str]:
+    tokens = _TOKEN_RE.findall(topic.casefold())
+    return [t for t in tokens if t not in _STOPWORDS and len(t) >= 2]
+
+
+def _record_approval_memory(
+    state: RunState,
+    *,
+    profile_dir: Path,
+    reviewed_at: datetime,
+) -> None:
+    if state.brief is None:
+        return
+    MemoryStore(profile_dir).record_approval(
+        topic=state.brief.topic,
+        keywords=_topic_keywords(state.brief.topic),
+        used_moment_ids=list(state.brief.allowed_moment_ids),
+        run_id=state.run_id,
+        approved_date=reviewed_at.date(),
+    )
+
+
 def _persist_decision(
     state: RunState,
     action: ReviewAction,
     approved: str,
     runs_dir: Path,
+    profile_dir: Path,
     rule_commit_sha: str,
     reviewed_at: datetime,
 ) -> None:
@@ -129,6 +217,7 @@ def _persist_decision(
             approved_at=reviewed_at,
         )
         state.status = "APPROVED"
+        _record_approval_memory(state, profile_dir=profile_dir, reviewed_at=reviewed_at)
     state.updated_at = reviewed_at
     _write_model(runs_dir / state.run_id / "state.json", state)
 
