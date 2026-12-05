@@ -3,6 +3,8 @@ expected: REJECT
 human_label: reject
 draft: fixtures/e7_invented_anecdote.txt
 tier1: fixtures/cached/e7_tier1_anecdote.json
+cooldown_brief: Lady Bird dawn bridges walk recovery
+memory_check: cooldown_and_story
 brief:
   topic: evening trail
   format_type: walking_reel

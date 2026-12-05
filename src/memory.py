@@ -202,6 +202,12 @@ class MemoryStore:
             )
         return out
 
+    def list_moments(self) -> list[MomentItem]:
+        return self._load_moments()
+
+    def list_topics(self) -> list[TopicEntry]:
+        return self._load_topics()
+
     def lookup(
         self,
         brief_text: str,

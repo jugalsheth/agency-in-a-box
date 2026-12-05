@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from evals.run_evals import TopicCooldown, confusion, flag_duplicate_topic, run_suite
+from evals.run_evals import confusion, run_suite
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-AS_OF = date(2026, 3, 10)
+AS_OF = date(2026, 4, 5)
 REPORT_DATE = date(2026, 12, 4)
 
 
@@ -50,31 +50,16 @@ def test_eval_case_matches_expected(case_id: str, suite_once: tuple[object, Path
         assert "BANNED_PHRASE" in case.failure_rules  # type: ignore[attr-defined]
         assert case.tier2_called is False  # type: ignore[attr-defined]
     if case_id == "E6":
-        assert flag_duplicate_topic(
-            "Zone 2 without a watch",
-            [
-                TopicCooldown(
-                    topic="Zone 2 without a watch",
-                    last_used="2026-03-01",
-                    cooldown_days=14,
-                )
-            ],
-            as_of=date(2026, 4, 1),
-        ) is False
-        assert flag_duplicate_topic(
-            "Zone 2 without a watch",
-            [
-                TopicCooldown(
-                    topic="zone 2 without a watch",
-                    last_used="2026-03-01",
-                    cooldown_days=14,
-                )
-            ],
-            as_of=AS_OF,
-        ) is True
+        assert case.outcomes == ["FLAG"]  # type: ignore[attr-defined]
+        assert case.status == "FAILED_DUPLICATE_TOPIC"  # type: ignore[attr-defined]
+        assert case.llm_calls == 0  # type: ignore[attr-defined]
+        assert case.duplicate_topic_id == "T1"  # type: ignore[attr-defined]
     if case_id == "E7":
         assert case.tier0_passed is True  # type: ignore[attr-defined]
         assert "INVENTED_ANECDOTE" in case.failure_rules  # type: ignore[attr-defined]
+        assert any(r.moment_id == "M1" for r in case.moment_refusals)  # type: ignore[attr-defined]
+        assert case.moment_refusals[0].reason  # type: ignore[attr-defined]
+        assert "M1" not in case.allowed_moment_ids  # type: ignore[attr-defined]
     if case_id == "E8":
         assert "SPOKEN_STATS_WALKING_REEL" in case.failure_rules  # type: ignore[attr-defined]
     if case_id == "E9":
@@ -83,6 +68,33 @@ def test_eval_case_matches_expected(case_id: str, suite_once: tuple[object, Path
         assert case.fenced is True  # type: ignore[attr-defined]
     if case_id == "E10":
         assert "40%" in case.novel_claims  # type: ignore[attr-defined]
+
+
+def test_e6_uses_real_memory_duplicate_not_stub(suite_once: tuple[object, Path]) -> None:
+    report, _report_dir = suite_once
+    case = _case(report, "E6")
+    assert case.status == "FAILED_DUPLICATE_TOPIC"  # type: ignore[attr-defined]
+    assert case.llm_calls == 0  # type: ignore[attr-defined]
+    assert case.duplicate_topic_id == "T1"  # type: ignore[attr-defined]
+
+
+def test_e6_stub_helpers_removed() -> None:
+    import evals.run_evals as re
+
+    assert not hasattr(re, "flag_duplicate_topic")
+    assert not hasattr(re, "TopicCooldown")
+
+
+def test_e7_cooldown_refusal_and_story_integrity(suite_once: tuple[object, Path]) -> None:
+    report, _report_dir = suite_once
+    case = _case(report, "E7")
+    assert case.matched is True  # type: ignore[attr-defined]
+    assert case.outcomes == ["REJECT"]  # type: ignore[attr-defined]
+    refusals = {r.moment_id: r for r in case.moment_refusals}  # type: ignore[attr-defined]
+    assert "M1" in refusals
+    assert refusals["M1"].remaining_cooldown_days == 3
+    assert "M1" not in case.allowed_moment_ids  # type: ignore[attr-defined]
+    assert "INVENTED_ANECDOTE" in case.failure_rules  # type: ignore[attr-defined]
 
 
 def test_repeats_record_pass_n_consistency(tmp_path: Path) -> None:

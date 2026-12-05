@@ -17,12 +17,15 @@ from src.config import ProfileName, load_config
 from src.derivatives import check_claim_fidelity, generate_derivatives
 from src.llm import ModelClient
 from src.loop import AgencyLoop
+from src.memory import MemoryStore
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
-from src.schemas import MemoryLookupResult, RunState
+from src.schemas import MemoryLookupResult, MomentItem, RunState, TopicEntry
 from src.trace import TraceLedger
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
+memory_app = typer.Typer(help="Memory bank inspection")
+app.add_typer(memory_app, name="memory")
 console = Console()
 
 
@@ -327,6 +330,78 @@ def _derive_client(root: Path, run_id: str) -> ModelClient:
     cfg = load_config(profile="sample", repo_root=root)
     ledger = TraceLedger(root / "runs" / run_id / "trace.jsonl")
     return ModelClient(cfg, run_id=run_id, ledger=ledger)
+
+
+def _moment_status_label(moment: MomentItem, as_of: date) -> str:
+    if not moment.last_used_at:
+        return "[green]AVAILABLE[/green]"
+    age_days = (as_of - date.fromisoformat(moment.last_used_at)).days
+    if age_days < 0 or age_days >= moment.cooldown_days:
+        return "[green]AVAILABLE[/green]"
+    remaining = moment.cooldown_days - age_days
+    return f"[yellow]ON COOLDOWN ({remaining} days left)[/yellow]"
+
+
+def _topic_window_status(entry: TopicEntry, as_of: date, window_days: int = 14) -> str:
+    days_ago = (as_of - date.fromisoformat(entry.covered_at)).days
+    if 0 <= days_ago <= window_days:
+        return "[yellow]BLOCKED (<14d)[/yellow]"
+    return "[dim]EXPIRED[/dim]"
+
+
+def _moments_status_table(moments: list[MomentItem], as_of: date) -> Table:
+    table = Table(title="Moments & Cooldowns")
+    table.add_column("id")
+    table.add_column("title")
+    table.add_column("use_count", justify="right")
+    table.add_column("last_used_at")
+    table.add_column("status")
+    for moment in moments:
+        table.add_row(
+            moment.id,
+            moment.title,
+            str(moment.use_count),
+            moment.last_used_at or "—",
+            _moment_status_label(moment, as_of),
+        )
+    return table
+
+
+def _topics_status_table(topics: list[TopicEntry], as_of: date) -> Table:
+    table = Table(title="Covered Topics (14-Day Window)")
+    table.add_column("id")
+    table.add_column("topic")
+    table.add_column("covered_at")
+    table.add_column("days_ago", justify="right")
+    table.add_column("window_status")
+    for entry in topics:
+        days_ago = (as_of - date.fromisoformat(entry.covered_at)).days
+        table.add_row(
+            entry.id,
+            entry.topic,
+            entry.covered_at,
+            str(days_ago),
+            _topic_window_status(entry, as_of),
+        )
+    return table
+
+
+@memory_app.command("status")
+def memory_status_cmd(
+    profile: ProfileName = typer.Option("sample", "--profile"),
+    as_of: Optional[str] = typer.Option(
+        None,
+        "--as-of",
+        help="Memory as-of date YYYY-MM-DD (default: today UTC)",
+    ),
+) -> None:
+    """Show moment cooldowns and 14-day covered topics."""
+    root = _repo_root()
+    cfg = load_config(profile=profile, repo_root=root)
+    as_of_date = _parse_as_of(as_of) or datetime.now(timezone.utc).date()
+    store = MemoryStore(cfg.profile_dir)
+    console.print(_moments_status_table(store.list_moments(), as_of_date))
+    console.print(_topics_status_table(store.list_topics(), as_of_date))
 
 
 if __name__ == "__main__":

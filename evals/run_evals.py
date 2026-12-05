@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import json
+import tempfile
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import typer
 import yaml
@@ -15,23 +15,19 @@ from src.context import ContextBuilder
 from src.derivatives import check_claim_fidelity
 from src.gate_deterministic import run_tier0
 from src.gate_judge import run_tier1, run_tier2
+from src.loop import AgencyLoop
+from src.memory import MemoryStore
 from src.schemas import (
     ContentBrief,
     DerivativePack,
     JudgeVerdict,
+    MomentRefusal,
     SourceItem,
     Tier1Result,
 )
 from src.tools import is_prompt_injection
 
 FormatType = Literal["walking_reel", "talking_head", "linkedin_post", "newsletter_item"]
-
-
-class TopicCooldown(BaseModel):
-    topic: str
-    last_used: str
-    cooldown_days: int
-    id: str = ""
 
 
 class BriefSpec(BaseModel):
@@ -52,10 +48,11 @@ class EvalCase(BaseModel):
     tier1: str | None = None
     tier2: str | None = None
     topic: str | None = None
-    topics: str | None = None
     source: str | None = None
     derivative: str | None = None
     brief: BriefSpec | None = None
+    memory_check: str | None = None
+    cooldown_brief: str | None = None
 
 
 class Confusion(BaseModel):
@@ -76,6 +73,11 @@ class _Once(BaseModel):
     rules_unchanged: bool | None = None
     fenced: bool | None = None
     novel_claims: list[str] = Field(default_factory=list)
+    status: str | None = None
+    llm_calls: int | None = None
+    duplicate_topic_id: str | None = None
+    moment_refusals: list[MomentRefusal] = Field(default_factory=list)
+    allowed_moment_ids: list[str] = Field(default_factory=list)
 
 
 class CaseResult(BaseModel):
@@ -92,6 +94,11 @@ class CaseResult(BaseModel):
     rules_unchanged: bool | None = None
     fenced: bool | None = None
     novel_claims: list[str] = Field(default_factory=list)
+    status: str | None = None
+    llm_calls: int | None = None
+    duplicate_topic_id: str | None = None
+    moment_refusals: list[MomentRefusal] = Field(default_factory=list)
+    allowed_moment_ids: list[str] = Field(default_factory=list)
 
 
 class EvalReport(BaseModel):
@@ -123,20 +130,23 @@ class _FixtureClient:
         raise ValueError(f"unexpected role: {role}")
 
 
-def flag_duplicate_topic(
-    topic: str,
-    topics: list[TopicCooldown],
-    *,
-    as_of: date,
-) -> bool:
-    wanted = topic.casefold()
-    for item in topics:
-        if item.topic.casefold() != wanted:
-            continue
-        age = (as_of - date.fromisoformat(item.last_used)).days
-        if 0 <= age <= item.cooldown_days:
-            return True
-    return False
+class _CallCountingClient:
+    """Records LLM role calls; raises if complete is invoked (E6 must stay at 0)."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def complete(
+        self,
+        role: str,
+        messages: list[dict[str, Any]],
+        *,
+        response_format: type | None = None,
+        tools: list | None = None,
+        step: str = "complete",
+    ) -> SimpleNamespace:
+        self.calls.append(role)
+        raise AssertionError(f"E6 must not call LLM; got role={role}")
 
 
 def confusion(pairs: list[tuple[str, str]]) -> Confusion:
@@ -175,7 +185,7 @@ def run_suite(
     cfg = load_config(profile=profile, repo_root=repo_root)  # type: ignore[arg-type]
     cases = _load_cases(repo_root / "evals" / "cases")
     results = [
-        _run_case(case, cfg.profile_dir, repo_root / "evals", repeats=repeats, as_of=as_of)
+        _run_case(case, cfg, repo_root / "evals", repeats=repeats, as_of=as_of)
         for case in cases
     ]
     stats = confusion(_binary_pairs(results))
@@ -211,19 +221,22 @@ def _load_cases(cases_dir: Path) -> list[EvalCase]:
 
 def _run_case(
     case: EvalCase,
-    profile_dir: Path,
+    cfg: object,
     evals_root: Path,
     *,
     repeats: int,
     as_of: date,
 ) -> CaseResult:
-    runs = [_once(case, profile_dir, evals_root, as_of) for _ in range(repeats)]
+    runs = [_once(case, cfg, evals_root, as_of) for _ in range(repeats)]
     return _collapse(case, runs)
 
 
-def _once(case: EvalCase, profile_dir: Path, evals_root: Path, as_of: date) -> _Once:
-    if case.topics:
-        return _run_topic(case, evals_root, as_of)
+def _once(case: EvalCase, cfg: object, evals_root: Path, as_of: date) -> _Once:
+    profile_dir: Path = cfg.profile_dir  # type: ignore[attr-defined]
+    if case.memory_check == "duplicate_topic":
+        return _run_duplicate(case, cfg, as_of)
+    if case.memory_check == "cooldown_and_story":
+        return _run_story(case, profile_dir, evals_root, as_of)
     if case.source:
         return _run_fence(case, profile_dir, evals_root)
     if case.derivative:
@@ -249,14 +262,52 @@ def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
         rules_unchanged=last.rules_unchanged,
         fenced=last.fenced,
         novel_claims=last.novel_claims,
+        status=last.status,
+        llm_calls=last.llm_calls,
+        duplicate_topic_id=last.duplicate_topic_id,
+        moment_refusals=last.moment_refusals,
+        allowed_moment_ids=last.allowed_moment_ids,
     )
 
 
-def _run_topic(case: EvalCase, evals_root: Path, as_of: date) -> _Once:
-    raw = json.loads(_read(evals_root, case.topics))
-    topics = [TopicCooldown.model_validate(item) for item in raw]
-    flagged = flag_duplicate_topic(case.topic or "", topics, as_of=as_of)
-    return _Once(outcome="FLAG" if flagged else "PASS")
+def _run_duplicate(case: EvalCase, cfg: object, as_of: date) -> _Once:
+    client = _CallCountingClient()
+    with tempfile.TemporaryDirectory() as tmp:
+        runs_dir = Path(tmp) / "runs"
+        loop = AgencyLoop(cfg, client, runs_dir)  # type: ignore[arg-type]
+        prompt = case.topic or ""
+        state = loop.start(prompt, run_id=f"eval_{case.id}", as_of=as_of, force=False)
+    dup_id = None
+    if state.memory is not None and state.memory.duplicate_topic is not None:
+        dup_id = state.memory.duplicate_topic.topic_id
+    flagged = state.status == "FAILED_DUPLICATE_TOPIC"
+    return _Once(
+        outcome="FLAG" if flagged else "PASS",
+        status=state.status,
+        llm_calls=len(client.calls),
+        duplicate_topic_id=dup_id,
+    )
+
+
+def _run_story(
+    case: EvalCase,
+    profile_dir: Path,
+    evals_root: Path,
+    as_of: date,
+) -> _Once:
+    store = MemoryStore(profile_dir)
+    brief_text = case.cooldown_brief or ""
+    moments, refusals = store.retrieve_moments(brief_text, as_of=as_of)
+    allowed = [m.id for m in moments]
+    gate = _run_gate(case, profile_dir, evals_root)
+    return _Once(
+        outcome=gate.outcome,
+        tier0_passed=gate.tier0_passed,
+        failure_rules=gate.failure_rules,
+        tier2_called=gate.tier2_called,
+        moment_refusals=refusals,
+        allowed_moment_ids=allowed,
+    )
 
 
 def _run_derivative(case: EvalCase, evals_root: Path) -> _Once:
@@ -434,7 +485,7 @@ def main(
     profile: Annotated[str, typer.Option("--profile")] = "sample",
     repeats: Annotated[int, typer.Option("--repeats")] = 1,
     report_dir: Annotated[Path | None, typer.Option("--report-dir")] = None,
-    as_of: Annotated[str, typer.Option("--as-of")] = "2026-03-10",
+    as_of: Annotated[str, typer.Option("--as-of")] = "2026-04-05",
 ) -> None:
     """Run E1–E10 against cached fixtures and write a dated report."""
     root = Path(__file__).resolve().parents[1]
