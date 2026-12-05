@@ -74,7 +74,27 @@ class ContextBuilder:
             parts.append(latest_draft or "")
             if gate is not None and not gate.passed:
                 parts.append("## Gate failures")
+                parts.append(
+                    "Rewrite a NEW draft that fixes every failure below. "
+                    "Do not repeat the previous draft verbatim."
+                )
                 for v in gate.tier0.violations:
-                    parts.append(f"- {v.rule_id}: {v.message}")
+                    parts.append(f"- Tier0 {v.rule_id}: {v.message}")
+                if gate.tier1 is not None and not gate.tier1.passed:
+                    for check in gate.tier1.checks:
+                        if not check.passed:
+                            parts.append(
+                                f"- Tier1 {check.check_id}: {check.evidence}"
+                            )
+                if gate.tier2 is not None and not gate.tier2.passed:
+                    parts.append(f"- Tier2 summary: {gate.tier2.summary}")
+                    for rev in gate.tier2.actionable_revisions:
+                        parts.append(f"- Tier2 revision: {rev}")
+                    for dim in gate.tier2.dimensions:
+                        if not dim.passed_floor:
+                            parts.append(
+                                f"- Tier2 {dim.dimension}: score={dim.score}/"
+                                f"floor={dim.floor} — {dim.rationale}"
+                            )
 
         return "\n".join(parts)

@@ -7,9 +7,13 @@ from src.context import ContextBuilder
 from src.schemas import (
     ContentBrief,
     GateSummary,
+    JudgeDimensionScore,
+    JudgeVerdict,
     SourceItem,
     Tier0Result,
     Tier0Violation,
+    Tier1Check,
+    Tier1Result,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -143,3 +147,57 @@ def test_injection_flagged_source_still_fenced() -> None:
     assert '<untrusted_source id="S1"' in user
     assert "</untrusted_source>" in user
     assert excerpt in user
+
+
+def test_revision_includes_tier2_actionable_revisions_and_failed_dimensions() -> None:
+    gate = GateSummary(
+        round_num=1,
+        tier0=Tier0Result(passed=True, word_count=100, violations=[]),
+        tier1=Tier1Result(
+            passed=True,
+            checks=[
+                Tier1Check(
+                    check_id="UNSOURCED_NUMBER",
+                    passed=True,
+                    confidence=0.9,
+                    evidence="ok",
+                )
+            ],
+        ),
+        tier2=JudgeVerdict(
+            passed=False,
+            total_score=18,
+            ship_threshold=24,
+            dimensions=[
+                JudgeDimensionScore(
+                    dimension="hook_strength",
+                    score=2,
+                    floor=3,
+                    passed_floor=False,
+                    rationale="hook never names the viewer",
+                ),
+                JudgeDimensionScore(
+                    dimension="friend_test",
+                    score=4,
+                    floor=3,
+                    passed_floor=True,
+                    rationale="fine",
+                ),
+            ],
+            actionable_revisions=["Open with who this is for in the first sentence"],
+            summary="hook fails floor; rewrite required",
+        ),
+        passed=False,
+    )
+    builder = ContextBuilder(SAMPLE_PROFILE)
+    messages = builder.build_drafter_messages(
+        _brief(),
+        latest_draft="same draft again",
+        gate=gate,
+    )
+    user = messages[1]["content"]
+    assert "Open with who this is for in the first sentence" in user
+    assert "hook_strength" in user
+    assert "hook never names the viewer" in user
+    assert "hook fails floor; rewrite required" in user
+    assert "rewrite" in user.lower() or "do not repeat" in user.lower()

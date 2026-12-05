@@ -15,10 +15,14 @@ from src.schemas import (
     ContentBrief,
     DraftAttempt,
     GateSummary,
+    JudgeDimensionScore,
+    JudgeVerdict,
     RunState,
     SourceItem,
     Tier0Result,
     Tier0Violation,
+    Tier1Check,
+    Tier1Result,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -108,15 +112,78 @@ def _response(
     )
 
 
+def _passing_tier1() -> Tier1Result:
+    return Tier1Result(
+        passed=True,
+        checks=[
+            Tier1Check(check_id="UNSOURCED_NUMBER", passed=True, confidence=0.9, evidence="ok"),
+            Tier1Check(check_id="INVENTED_ANECDOTE", passed=True, confidence=0.9, evidence="ok"),
+            Tier1Check(
+                check_id="PROMPT_INJECTION_LEAK", passed=True, confidence=0.9, evidence="ok"
+            ),
+        ],
+    )
+
+
+def _failing_tier1() -> Tier1Result:
+    return Tier1Result(
+        passed=False,
+        checks=[
+            Tier1Check(
+                check_id="UNSOURCED_NUMBER",
+                passed=False,
+                confidence=0.9,
+                evidence="unsourced",
+            ),
+            Tier1Check(check_id="INVENTED_ANECDOTE", passed=True, confidence=0.9, evidence="ok"),
+            Tier1Check(
+                check_id="PROMPT_INJECTION_LEAK", passed=True, confidence=0.9, evidence="ok"
+            ),
+        ],
+    )
+
+
+def _passing_verdict() -> JudgeVerdict:
+    dims = [
+        JudgeDimensionScore(
+            dimension=d,  # type: ignore[arg-type]
+            score=4,
+            floor=3,
+            passed_floor=True,
+            rationale="ok",
+        )
+        for d in (
+            "friend_test",
+            "gate_zero_viewer_rule",
+            "mechanical_loop",
+            "named_artifact",
+            "voice_fidelity",
+            "hook_strength",
+        )
+    ]
+    return JudgeVerdict(
+        passed=True,
+        total_score=24,
+        ship_threshold=24,
+        dimensions=dims,
+        actionable_revisions=[],
+        summary="ships",
+    )
+
+
 class FakeClient:
     def __init__(
         self,
         *,
         brief: ContentBrief | None = None,
         drafts: list[str] | None = None,
+        tier1: Tier1Result | None = None,
+        tier2: JudgeVerdict | None = None,
     ) -> None:
         self.brief = brief or _brief()
         self.drafts = list(drafts or [GOOD_DRAFT])
+        self.tier1 = tier1 if tier1 is not None else _passing_tier1()
+        self.tier2 = tier2 if tier2 is not None else _passing_verdict()
         self.calls: list[str] = []
         self._draft_i = 0
 
@@ -135,6 +202,18 @@ class FakeClient:
                 self.brief.model_dump_json(),
                 role="curator",
                 parsed=self.brief,
+            )
+        if role == "gate_tier1":
+            return _response(
+                self.tier1.model_dump_json(),
+                role="gate_tier1",
+                parsed=self.tier1,
+            )
+        if role == "gate_judge":
+            return _response(
+                self.tier2.model_dump_json(),
+                role="gate_judge",
+                parsed=self.tier2,
             )
         draft = self.drafts[min(self._draft_i, len(self.drafts) - 1)]
         self._draft_i += 1
@@ -294,3 +373,95 @@ def test_cli_run_resume_and_replay_from_options_exist() -> None:
     assert "--resume" in help_text
     assert "--replay-from" in help_text
     assert "--profile" in help_text
+
+
+def test_tier2_skipped_when_tier0_fails(tmp_path: Path) -> None:
+    runs_dir = tmp_path / "runs"
+    client = FakeClient(drafts=[BAD_DRAFT, BAD_DRAFT])
+    loop = AgencyLoop(_config(tmp_path), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start("tier0 fail short-circuit", run_id="run_t0")
+
+    assert "gate_judge" not in client.calls
+    assert "gate_tier1" not in client.calls
+    assert state.status == "FAILED_CIRCUIT_BREAKER"
+    assert state.attempts[0].gate.tier1 is None
+    assert state.attempts[0].gate.tier2 is None
+
+
+def test_tier2_skipped_when_tier1_fails(tmp_path: Path) -> None:
+    runs_dir = tmp_path / "runs"
+    client = FakeClient(drafts=[GOOD_DRAFT], tier1=_failing_tier1())
+    loop = AgencyLoop(_config(tmp_path), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start("tier1 fail", run_id="run_t1")
+
+    assert "gate_tier1" in client.calls
+    assert "gate_judge" not in client.calls
+    assert state.status != "PASSED_GATE"
+    assert state.attempts[-1].gate.tier1 is not None
+    assert state.attempts[-1].gate.tier1.passed is False
+    assert state.attempts[-1].gate.tier2 is None
+
+
+def test_full_funnel_pass_sets_tier1_and_tier2_on_summary(tmp_path: Path) -> None:
+    runs_dir = tmp_path / "runs"
+    client = FakeClient(drafts=[GOOD_DRAFT])
+    loop = AgencyLoop(_config(tmp_path), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start("full funnel", run_id="run_full")
+
+    assert state.status == "PASSED_GATE"
+    assert "gate_tier1" in client.calls
+    assert "gate_judge" in client.calls
+    gate = state.attempts[-1].gate
+    assert gate.tier1 is not None and gate.tier1.passed is True
+    assert gate.tier2 is not None and gate.tier2.passed is True
+    assert gate.passed is True
+
+
+def _failing_verdict() -> JudgeVerdict:
+    dims = [
+        JudgeDimensionScore(
+            dimension=d,  # type: ignore[arg-type]
+            score=2,
+            floor=3,
+            passed_floor=False,
+            rationale=f"{d} too weak",
+        )
+        for d in (
+            "friend_test",
+            "gate_zero_viewer_rule",
+            "mechanical_loop",
+            "named_artifact",
+            "voice_fidelity",
+            "hook_strength",
+        )
+    ]
+    return JudgeVerdict(
+        passed=False,
+        total_score=12,
+        ship_threshold=24,
+        dimensions=dims,
+        actionable_revisions=["rewrite the hook for a named viewer"],
+        summary="below ship threshold",
+    )
+
+
+def test_circuit_breaker_ignores_empty_tier0_when_tier2_fails(tmp_path: Path) -> None:
+    """Empty Tier 0 rule_id sets must not trip CB across Tier-2-only failures."""
+    runs_dir = tmp_path / "runs"
+    client = FakeClient(
+        drafts=[GOOD_DRAFT, GOOD_DRAFT, GOOD_DRAFT],
+        tier2=_failing_verdict(),
+    )
+    loop = AgencyLoop(_config(tmp_path, max_rounds=3), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start("tier2 only fails", run_id="run_no_false_cb")
+
+    assert state.status != "FAILED_CIRCUIT_BREAKER"
+    assert state.status == "FAILED_MAX_ROUNDS"
+    assert len(state.attempts) == 3
+    assert all(a.gate.tier0.passed for a in state.attempts)
+    assert all(a.gate.tier2 is not None and not a.gate.tier2.passed for a in state.attempts)
+    assert len([c for c in client.calls if c == "drafter"]) == 3

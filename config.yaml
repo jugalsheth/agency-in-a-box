@@ -33,12 +33,12 @@ roles:
     max_tokens: 500
 
   gate_judge:
-    # MUST be a different model family than drafter
-    model: "openrouter/anthropic/claude-3.5-sonnet"
-    fallback_model: "openrouter/openai/gpt-4o"
-    reasoning_effort: "high"
+    # Cross-family Judge via Groq (no OpenRouter key needed)
+    model: "groq/openai/gpt-oss-120b"
+    fallback_model: "groq/openai/gpt-oss-20b"
+    reasoning_effort: "medium"
     temperature: 0.0
-    max_tokens: 1500
+    max_tokens: 4096
 
   derivatives:
     model: "gemini/gemini-3.5-flash-lite"

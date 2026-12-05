@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import litellm
-from litellm.exceptions import RateLimitError, ServiceUnavailableError
+from litellm.exceptions import BadRequestError, RateLimitError, ServiceUnavailableError
 from pydantic import BaseModel, ValidationError
 
 from src.config import AppConfig, RoleConfig
@@ -22,6 +22,15 @@ litellm.drop_params = True  # provider portability: drop unsupported kwargs (e.g
 
 _RETRYABLE = (RateLimitError, ServiceUnavailableError)
 _MAX_ATTEMPTS_PER_MODEL = 3
+
+
+def _is_json_validate_failed(exc: BaseException) -> bool:
+    """Groq returns 400 json_validate_failed when reasoning burns max_tokens."""
+    return isinstance(exc, BadRequestError) and "json_validate_failed" in str(exc).lower()
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    return isinstance(exc, _RETRYABLE) or _is_json_validate_failed(exc)
 
 
 @dataclass(frozen=True)
@@ -223,9 +232,26 @@ class ModelClient:
                     )
                     latency_ms = int((time.perf_counter() - started) * 1000)
                     return response, model, latency_ms
-                except _RETRYABLE as exc:
-                    last_error = exc
+                except Exception as exc:
                     latency_ms = int((time.perf_counter() - started) * 1000)
+                    if not _is_retryable(exc):
+                        self._log_trace(
+                            step=step,
+                            role=role,
+                            model=model,
+                            reasoning_effort=role_cfg.reasoning_effort,
+                            input_tokens=0,
+                            cached_tokens=0,
+                            thinking_tokens=0,
+                            output_tokens=0,
+                            usd_cost=0.0,
+                            latency_ms=latency_ms,
+                            ok=False,
+                            error=str(exc),
+                        )
+                        raise
+
+                    last_error = exc
                     is_last_attempt = (
                         model_index == len(models) - 1
                         and attempt == _MAX_ATTEMPTS_PER_MODEL - 1
@@ -249,23 +275,6 @@ class ModelClient:
                     if attempt < _MAX_ATTEMPTS_PER_MODEL - 1:
                         self._sleep(_backoff_delay(attempt))
                     # else: exhausted this model; fall through to next model
-                except Exception as exc:
-                    latency_ms = int((time.perf_counter() - started) * 1000)
-                    self._log_trace(
-                        step=step,
-                        role=role,
-                        model=model,
-                        reasoning_effort=role_cfg.reasoning_effort,
-                        input_tokens=0,
-                        cached_tokens=0,
-                        thinking_tokens=0,
-                        output_tokens=0,
-                        usd_cost=0.0,
-                        latency_ms=latency_ms,
-                        ok=False,
-                        error=str(exc),
-                    )
-                    raise
 
         assert last_error is not None
         raise last_error

@@ -9,6 +9,7 @@ from typing import Protocol
 from src.config import AppConfig
 from src.context import ContextBuilder
 from src.gate_deterministic import run_tier0
+from src.gate_judge import run_tier1, run_tier2
 from src.llm import ModelResponse
 from src.schemas import (
     ContentBrief,
@@ -179,12 +180,35 @@ class AgencyLoop:
         assert state.brief is not None
         tier0 = run_tier0(draft, state.brief, self._config.profile_dir)
         round_num = len(state.attempts) + 1
+        tier1 = None
+        tier2 = None
+        passed = False
+
+        if tier0.passed:
+            blocked = self._budget_block(state)
+            if blocked:
+                return blocked
+            tier1, resp1 = run_tier1(
+                draft, state.brief, self._config.profile_dir, self._client
+            )
+            self._apply_usage(state, resp1)
+
+            if tier1.passed:
+                blocked = self._budget_block(state)
+                if blocked:
+                    return blocked
+                tier2, resp2 = run_tier2(
+                    draft, state.brief, self._config.profile_dir, self._client
+                )
+                self._apply_usage(state, resp2)
+                passed = tier2.passed
+
         gate = GateSummary(
             round_num=round_num,
             tier0=tier0,
-            tier1=None,
-            tier2=None,
-            passed=tier0.passed,
+            tier1=tier1,
+            tier2=tier2,
+            passed=passed,
         )
         state.attempts.append(DraftAttempt(round_num=round_num, text=draft, gate=gate))
         state.final_draft = draft
@@ -195,7 +219,11 @@ class AgencyLoop:
 
         if len(state.attempts) >= 2:
             prev = state.attempts[-2].gate
-            if _tier0_rule_ids(prev) == _tier0_rule_ids(gate):
+            curr_ids = _tier0_rule_ids(gate)
+            prev_ids = _tier0_rule_ids(prev)
+            # Only trip when both rounds FAILED Tier 0 with the same non-empty rule_ids.
+            # Empty lists (Tier 0 passed) must not false-positive.
+            if curr_ids and curr_ids == prev_ids and not gate.tier0.passed and not prev.tier0.passed:
                 return self._fail(
                     state,
                     "FAILED_CIRCUIT_BREAKER",

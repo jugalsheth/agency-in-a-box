@@ -55,7 +55,8 @@ def test_loads_budgets_and_roles_from_config_yaml() -> None:
     assert cfg.budgets.max_usd_per_run == 0.25
     assert set(cfg.roles) >= {"curator", "drafter", "gate_tier1", "gate_judge", "derivatives"}
     assert cfg.roles["drafter"].reasoning_effort == "low"
-    assert cfg.roles["gate_judge"].reasoning_effort == "high"
+    assert cfg.roles["gate_judge"].reasoning_effort == "medium"
+    assert cfg.roles["gate_judge"].max_tokens == 4096
 
 
 def test_default_config_gate_judge_differs_in_family_from_drafter() -> None:

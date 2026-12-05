@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from typer.testing import CliRunner
+
+from src.cli import app
+from src.schemas import (
+    ContentBrief,
+    DraftAttempt,
+    GateSummary,
+    JudgeDimensionScore,
+    JudgeVerdict,
+    RunState,
+    SourceItem,
+    Tier0Result,
+    Tier1Check,
+    Tier1Result,
+)
+
+
+def _verdict() -> JudgeVerdict:
+    dims = [
+        JudgeDimensionScore(
+            dimension=d,  # type: ignore[arg-type]
+            score=4,
+            floor=3,
+            passed_floor=True,
+            rationale="ok",
+        )
+        for d in (
+            "friend_test",
+            "gate_zero_viewer_rule",
+            "mechanical_loop",
+            "named_artifact",
+            "voice_fidelity",
+            "hook_strength",
+        )
+    ]
+    return JudgeVerdict(
+        passed=True,
+        total_score=24,
+        ship_threshold=24,
+        dimensions=dims,
+        actionable_revisions=[],
+        summary="ships",
+    )
+
+
+def test_inspect_renders_timeline_and_scorecard(tmp_path: Path, monkeypatch) -> None:
+    run_id = "run_inspect"
+    runs = tmp_path / "runs" / run_id
+    runs.mkdir(parents=True)
+    now = datetime.now(timezone.utc)
+    brief = ContentBrief(
+        topic="t",
+        format_type="walking_reel",
+        angle="a",
+        target_word_min=80,
+        target_word_max=140,
+        sources=[
+            SourceItem(
+                id="S1",
+                url="https://example.com",
+                title="T",
+                verified_facts=["f"],
+                raw_excerpt="e",
+            )
+        ],
+    )
+    draft1 = "Draft one text about calm walks [S1]."
+    final = "Draft two final text about calm walks near home [S1]."
+    gate = GateSummary(
+        round_num=2,
+        tier0=Tier0Result(passed=True, word_count=10, violations=[]),
+        tier1=Tier1Result(
+            passed=True,
+            checks=[
+                Tier1Check(
+                    check_id="UNSOURCED_NUMBER",
+                    passed=True,
+                    confidence=1.0,
+                    evidence="ok",
+                )
+            ],
+        ),
+        tier2=_verdict(),
+        passed=True,
+    )
+    state = RunState(
+        run_id=run_id,
+        profile="sample",
+        status="PASSED_GATE",
+        created_at=now,
+        updated_at=now,
+        raw_prompt="inspect me",
+        brief=brief,
+        attempts=[
+            DraftAttempt(
+                round_num=1,
+                text=draft1,
+                gate=GateSummary(
+                    round_num=1,
+                    tier0=Tier0Result(passed=True, word_count=8, violations=[]),
+                    passed=False,
+                ),
+            ),
+            DraftAttempt(round_num=2, text=final, gate=gate),
+        ],
+        final_draft=final,
+    )
+    (runs / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
+    trace_line = {
+        "timestamp": now.isoformat(),
+        "run_id": run_id,
+        "step": "draft",
+        "role": "drafter",
+        "model": "gemini/test",
+        "reasoning_effort": "low",
+        "input_tokens": 10,
+        "cached_tokens": 1,
+        "thinking_tokens": 2,
+        "output_tokens": 5,
+        "usd_cost": 0.001,
+        "latency_ms": 12,
+        "ok": True,
+        "error": None,
+    }
+    (runs / "trace.jsonl").write_text(json.dumps(trace_line) + "\n", encoding="utf-8")
+
+    monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["inspect", run_id])
+    assert result.exit_code == 0, result.stdout + result.stderr
+    out = result.stdout
+    assert "draft" in out.lower() or "drafter" in out.lower()
+    assert "USD" in out or "usd" in out.lower() or "0.001" in out
+    assert "friend_test" in out or "Judge" in out or "/30" in out

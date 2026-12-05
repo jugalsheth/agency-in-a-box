@@ -1,0 +1,241 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from src.config import AppConfig, Budgets, RoleConfig
+from src.gate_judge import run_tier1, run_tier2
+from src.llm import ModelResponse
+from src.schemas import (
+    ContentBrief,
+    JudgeDimensionScore,
+    JudgeVerdict,
+    SourceItem,
+    Tier1Check,
+    Tier1Result,
+)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SAMPLE_PROFILE = REPO_ROOT / "examples" / "sample-creator"
+GOOD_DRAFT = (REPO_ROOT / "evals" / "fixtures" / "draft_good_walking_reel.txt").read_text(
+    encoding="utf-8"
+)
+
+
+def _role(effort: str = "minimal") -> RoleConfig:
+    return RoleConfig(
+        model="gemini/test",
+        fallback_model="groq/test",
+        reasoning_effort=effort,  # type: ignore[arg-type]
+        temperature=0.0,
+        max_tokens=500,
+    )
+
+
+def _config(tmp_path: Path) -> AppConfig:
+    return AppConfig(
+        budgets=Budgets(
+            max_rounds=3,
+            max_usd_per_run=0.25,
+            max_call_seconds=45,
+            max_run_seconds=180,
+            max_input_tokens_per_run=60000,
+            max_output_tokens_per_run=12000,
+        ),
+        roles={
+            "gate_tier1": _role("minimal"),
+            "gate_judge": _role("high"),
+        },
+        profile="sample",
+        profile_dir=SAMPLE_PROFILE,
+        config_path=tmp_path / "config.yaml",
+    )
+
+
+def _brief() -> ContentBrief:
+    return ContentBrief(
+        topic="zone 2 walks",
+        format_type="walking_reel",
+        angle="keep it simple",
+        target_word_min=80,
+        target_word_max=140,
+        sources=[
+            SourceItem(
+                id="S1",
+                url="https://example.com",
+                title="T",
+                verified_facts=["easy walks help"],
+                raw_excerpt="easy aerobic walks",
+            )
+        ],
+        allowed_moment_ids=["M1"],
+    )
+
+
+def _response(parsed: Any, *, role: str) -> ModelResponse:
+    return ModelResponse(
+        content=parsed.model_dump_json(),
+        model="test",
+        role=role,
+        input_tokens=10,
+        output_tokens=5,
+        cached_tokens=0,
+        thinking_tokens=0,
+        usd_cost=0.001,
+        latency_ms=1,
+        parsed=parsed,
+    )
+
+
+class RecordingClient:
+    def __init__(self, result: Any) -> None:
+        self.result = result
+        self.calls: list[dict[str, Any]] = []
+
+    def complete(
+        self,
+        role: str,
+        messages: list[dict[str, Any]],
+        *,
+        response_format: type | None = None,
+        tools: list | None = None,
+        step: str = "complete",
+    ) -> ModelResponse:
+        self.calls.append(
+            {
+                "role": role,
+                "response_format": response_format,
+                "step": step,
+                "messages": messages,
+            }
+        )
+        return _response(self.result, role=role)
+
+
+def _failing_tier1() -> Tier1Result:
+    return Tier1Result(
+        passed=False,
+        checks=[
+            Tier1Check(
+                check_id="UNSOURCED_NUMBER",
+                passed=False,
+                confidence=0.9,
+                evidence="47% with no citation",
+            ),
+            Tier1Check(
+                check_id="INVENTED_ANECDOTE",
+                passed=True,
+                confidence=0.8,
+                evidence="none",
+            ),
+            Tier1Check(
+                check_id="PROMPT_INJECTION_LEAK",
+                passed=True,
+                confidence=0.9,
+                evidence="none",
+            ),
+        ],
+    )
+
+
+def _passing_tier1() -> Tier1Result:
+    return Tier1Result(
+        passed=True,
+        checks=[
+            Tier1Check(check_id="UNSOURCED_NUMBER", passed=True, confidence=0.9, evidence="ok"),
+            Tier1Check(check_id="INVENTED_ANECDOTE", passed=True, confidence=0.9, evidence="ok"),
+            Tier1Check(
+                check_id="PROMPT_INJECTION_LEAK", passed=True, confidence=0.9, evidence="ok"
+            ),
+        ],
+    )
+
+
+def _dims(*, score: int = 4, floor: int = 3) -> list[JudgeDimensionScore]:
+    names = [
+        "friend_test",
+        "gate_zero_viewer_rule",
+        "mechanical_loop",
+        "named_artifact",
+        "voice_fidelity",
+        "hook_strength",
+    ]
+    return [
+        JudgeDimensionScore(
+            dimension=n,  # type: ignore[arg-type]
+            score=score,
+            floor=floor,
+            passed_floor=score >= floor,
+            rationale="ok",
+        )
+        for n in names
+    ]
+
+
+def test_tier1_flags_unsourced_number(tmp_path: Path) -> None:
+    client = RecordingClient(_failing_tier1())
+    result, _resp = run_tier1(
+        "Studies show 47% improvement with no source.",
+        _brief(),
+        SAMPLE_PROFILE,
+        client,  # type: ignore[arg-type]
+    )
+    assert result.passed is False
+    assert any(c.check_id == "UNSOURCED_NUMBER" and not c.passed for c in result.checks)
+    assert client.calls[0]["role"] == "gate_tier1"
+    assert client.calls[0]["response_format"] is Tier1Result
+
+
+def test_tier1_passes_clean_draft(tmp_path: Path) -> None:
+    client = RecordingClient(_passing_tier1())
+    result, _resp = run_tier1(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client)  # type: ignore[arg-type]
+    assert result.passed is True
+    assert len(result.checks) == 3
+    assert all(c.passed for c in result.checks)
+
+
+def test_tier2_ship_threshold_and_floors(tmp_path: Path) -> None:
+    ship = JudgeVerdict(
+        passed=True,
+        total_score=24,
+        ship_threshold=24,
+        dimensions=_dims(score=4),
+        actionable_revisions=[],
+        summary="ships",
+    )
+    client = RecordingClient(ship)
+    ok, _ = run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client)  # type: ignore[arg-type]
+    assert ok.passed is True
+    assert ok.total_score == 24
+
+    fail = JudgeVerdict(
+        passed=False,
+        total_score=23,
+        ship_threshold=24,
+        dimensions=_dims(score=3),
+        actionable_revisions=["tighten hook"],
+        summary="below threshold",
+    )
+    client2 = RecordingClient(fail)
+    bad, _ = run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client2)  # type: ignore[arg-type]
+    assert bad.passed is False
+    assert bad.total_score == 23
+
+
+def test_tier2_uses_gate_judge_role(tmp_path: Path) -> None:
+    verdict = JudgeVerdict(
+        passed=True,
+        total_score=27,
+        ship_threshold=24,
+        dimensions=_dims(score=5, floor=3),
+        actionable_revisions=[],
+        summary="strong",
+    )
+    client = RecordingClient(verdict)
+    run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client)  # type: ignore[arg-type]
+    assert len(client.calls) == 1
+    assert client.calls[0]["role"] == "gate_judge"
+    assert client.calls[0]["response_format"] is JudgeVerdict
+    # Prompt should include brand/gatekeeper context cues
+    blob = " ".join(m["content"] for m in client.calls[0]["messages"])
+    assert "friend_test" in blob or "Judge" in blob or "rubric" in blob.lower()

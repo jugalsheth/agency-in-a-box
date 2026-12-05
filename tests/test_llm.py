@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from litellm.exceptions import RateLimitError, ServiceUnavailableError
+from litellm.exceptions import BadRequestError, RateLimitError, ServiceUnavailableError
 from pydantic import BaseModel
 
 import litellm
@@ -217,6 +217,47 @@ def test_falls_back_to_fallback_model(tmp_path: Path) -> None:
     assert calls[:3] == [primary, primary, primary]
     assert fallback in calls
     assert calls[3] == fallback
+
+
+def test_json_validate_failed_retries_then_falls_back(tmp_path: Path) -> None:
+    """Groq json_validate_failed (empty generation) must not crash the run."""
+    primary = "groq/openai/gpt-oss-120b"
+    fallback = "groq/openai/gpt-oss-20b"
+    calls: list[str] = []
+
+    def completion_fn(**kwargs: Any) -> Any:
+        model = kwargs["model"]
+        calls.append(model)
+        if model == primary:
+            raise BadRequestError(
+                message=(
+                    'Error code: 400 - {"error":{"message":"Failed to validate JSON. '
+                    'Please adjust your prompt. See \'failed_generation\' for more details.",'
+                    '"type":"invalid_request_error","code":"json_validate_failed",'
+                    '"failed_generation":""}}'
+                ),
+                model=model,
+                llm_provider="groq",
+            )
+        return _fake_response('{"reply": "recovered"}')
+
+    cfg = _config(tmp_path, role=_role(model=primary, fallback=fallback))
+    client = _make_client(tmp_path, completion_fn=completion_fn, config=cfg)
+    result = client.complete(
+        "curator",
+        [{"role": "user", "content": "judge"}],
+        response_format=SmokeSchema,
+        step="gate_tier2",
+    )
+
+    assert result.parsed is not None
+    assert isinstance(result.parsed, SmokeSchema)
+    assert result.parsed.reply == "recovered"
+    assert result.model == fallback
+    assert primary in calls
+    assert fallback in calls
+    assert calls.count(primary) >= 1
+    assert calls[-1] == fallback
 
 
 def test_structured_output_retries_once_on_validation_error(tmp_path: Path) -> None:
