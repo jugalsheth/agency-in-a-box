@@ -1,0 +1,48 @@
+# ONLY vendor-aware file in the entire repository.
+# Swap any model string here and rerun to verify provider portability.
+
+budgets:
+  max_rounds: 3
+  max_usd_per_run: 0.25
+  max_call_seconds: 45
+  max_run_seconds: 180
+  max_input_tokens_per_run: 60000
+  max_output_tokens_per_run: 12000
+
+roles:
+  curator:
+    model: "gemini/gemini-3.1-flash-lite"
+    fallback_model: "groq/openai/gpt-oss-20b"
+    reasoning_effort: "minimal"
+    temperature: 0.1
+    max_tokens: 1500
+
+  drafter:
+    model: "gemini/gemini-3.5-flash-lite"
+    fallback_model: "groq/openai/gpt-oss-20b"
+    reasoning_effort: "low"
+    temperature: 0.7
+    max_tokens: 2000
+
+  gate_tier1:
+    # Fast binary grounding checks (unsourced numbers, invented anecdotes)
+    model: "gemini/gemini-3.1-flash-lite"
+    fallback_model: "groq/openai/gpt-oss-20b"
+    reasoning_effort: "minimal"
+    temperature: 0.0
+    max_tokens: 500
+
+  gate_judge:
+    # MUST be a different model family than drafter
+    model: "openrouter/anthropic/claude-3.5-sonnet"
+    fallback_model: "openrouter/openai/gpt-4o"
+    reasoning_effort: "high"
+    temperature: 0.0
+    max_tokens: 1500
+
+  derivatives:
+    model: "gemini/gemini-3.5-flash-lite"
+    fallback_model: "groq/openai/gpt-oss-20b"
+    reasoning_effort: "low"
+    temperature: 0.5
+    max_tokens: 1500

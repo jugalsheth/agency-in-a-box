@@ -1,0 +1,158 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+# --- Tool & Source Contracts ---
+
+class ToolResult(BaseModel):
+    ok: bool
+    data: str | None = None
+    error: str | None = None
+    latency_ms: int = 0
+
+
+class SourceItem(BaseModel):
+    id: str = Field(description="Short citation ID, e.g. S1, S2")
+    url: str
+    title: str
+    verified_facts: list[str]
+    raw_excerpt: str
+    injection_flagged: bool = False
+
+
+class ContentBrief(BaseModel):
+    topic: str
+    format_type: Literal["walking_reel", "talking_head", "linkedin_post", "newsletter_item"]
+    angle: str
+    target_word_min: int
+    target_word_max: int
+    sources: list[SourceItem]
+    allowed_moment_ids: list[str] = Field(default_factory=list)
+
+
+# --- 3-Tier Gate Contracts ---
+
+class Tier0Violation(BaseModel):
+    rule_id: str  # e.g., "WORD_BAND", "BANNED_PHRASE", "SPOKEN_STATS_WALKING_REEL", "MISSING_SOURCE"
+    message: str
+    excerpt: str = ""
+
+
+class Tier0Result(BaseModel):
+    passed: bool
+    word_count: int
+    violations: list[Tier0Violation] = Field(default_factory=list)
+    latency_ms: int = 0
+
+
+class Tier1Check(BaseModel):
+    check_id: Literal["UNSOURCED_NUMBER", "INVENTED_ANECDOTE", "PROMPT_INJECTION_LEAK"]
+    passed: bool
+    confidence: float = Field(ge=0.0, le=1.0)
+    evidence: str
+
+
+class Tier1Result(BaseModel):
+    passed: bool
+    checks: list[Tier1Check]
+
+
+class JudgeDimensionScore(BaseModel):
+    dimension: Literal[
+        "friend_test",
+        "gate_zero_viewer_rule",
+        "mechanical_loop",
+        "named_artifact",
+        "voice_fidelity",
+        "hook_strength",
+    ]
+    score: int = Field(ge=0, le=5)
+    floor: int = Field(ge=0, le=5)
+    passed_floor: bool
+    rationale: str
+
+
+class JudgeVerdict(BaseModel):
+    passed: bool
+    total_score: int = Field(ge=0, le=30)
+    ship_threshold: int = 24
+    dimensions: list[JudgeDimensionScore]
+    actionable_revisions: list[str]
+    summary: str
+
+
+class GateSummary(BaseModel):
+    round_num: int
+    tier0: Tier0Result
+    tier1: Tier1Result | None = None
+    tier2: JudgeVerdict | None = None
+    passed: bool
+
+
+# --- Run State Machine & Observability ---
+
+RunStatus = Literal[
+    "INIT",
+    "CURATED",
+    "DRAFTING",
+    "GATED",
+    "PASSED_GATE",
+    "FAILED_MAX_ROUNDS",
+    "FAILED_CIRCUIT_BREAKER",
+    "FAILED_BUDGET",
+    "APPROVED",
+    "REJECTED",
+]
+
+
+class BudgetState(BaseModel):
+    rounds_used: int = 0
+    input_tokens: int = 0
+    cached_tokens: int = 0
+    thinking_tokens: int = 0
+    output_tokens: int = 0
+    usd_spent: float = 0.0
+    elapsed_seconds: float = 0.0
+
+
+class DraftAttempt(BaseModel):
+    round_num: int
+    text: str
+    gate: GateSummary
+
+
+class RunState(BaseModel):
+    run_id: str
+    profile: Literal["sample", "private"]
+    status: RunStatus = "INIT"
+    created_at: datetime
+    updated_at: datetime
+    raw_prompt: str
+    brief: ContentBrief | None = None
+    attempts: list[DraftAttempt] = Field(default_factory=list)
+    final_draft: str | None = None
+    budget: BudgetState = Field(default_factory=BudgetState)
+    termination_reason: str | None = None
+
+
+# --- Human Moat & Two-Gate Publish Boundary ---
+
+class HumanFeedback(BaseModel):
+    run_id: str
+    verdict: Literal["approved", "approved_with_edits", "rejected"]
+    failure_tags: list[str] = Field(default_factory=list)
+    rationale: str
+    unified_diff: str = ""
+    reviewed_at: datetime
+
+
+class ApprovalManifest(BaseModel):
+    run_id: str
+    normalized_sha256: str
+    rule_commit_sha: str
+    approved_at: datetime
+    approved_text: str

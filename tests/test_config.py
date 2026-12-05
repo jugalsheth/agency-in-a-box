@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from src.config import load_config
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_load_sample_profile_resolves_examples_dir() -> None:
+    cfg = load_config(profile="sample", repo_root=REPO_ROOT)
+    assert cfg.profile == "sample"
+    assert cfg.profile_dir == (REPO_ROOT / "examples" / "sample-creator").resolve()
+    assert (cfg.profile_dir / "rules" / "brand.md").is_file()
+
+
+def test_load_private_profile_requires_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("AGENCY_PRIVATE_DIR", raising=False)
+    with pytest.raises(ValueError, match="AGENCY_PRIVATE_DIR"):
+        load_config(profile="private", repo_root=REPO_ROOT, environ={})
+
+
+def test_load_private_profile_rejects_path_inside_repo(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    inside = REPO_ROOT / "examples" / "sample-creator"
+    with pytest.raises(ValueError, match="inside"):
+        load_config(
+            profile="private",
+            repo_root=REPO_ROOT,
+            environ={"AGENCY_PRIVATE_DIR": str(inside)},
+        )
+
+
+def test_load_private_profile_accepts_external_dir(tmp_path: Path) -> None:
+    private = tmp_path / "private-agency"
+    private.mkdir()
+    (private / "rules").mkdir()
+    cfg = load_config(
+        profile="private",
+        repo_root=REPO_ROOT,
+        environ={"AGENCY_PRIVATE_DIR": str(private)},
+    )
+    assert cfg.profile == "private"
+    assert cfg.profile_dir == private.resolve()
+
+
+def test_loads_budgets_and_roles_from_config_yaml() -> None:
+    cfg = load_config(profile="sample", repo_root=REPO_ROOT)
+    assert cfg.budgets.max_rounds == 3
+    assert cfg.budgets.max_usd_per_run == 0.25
+    assert set(cfg.roles) >= {"curator", "drafter", "gate_tier1", "gate_judge", "derivatives"}
+    assert cfg.roles["drafter"].reasoning_effort == "low"
+    assert cfg.roles["gate_judge"].reasoning_effort == "high"
+
+
+def test_default_config_gate_judge_differs_in_family_from_drafter() -> None:
+    cfg = load_config(profile="sample", repo_root=REPO_ROOT)
+    drafter_family = cfg.roles["drafter"].model.split("/", 1)[0]
+    judge_family = cfg.roles["gate_judge"].model.split("/", 1)[0]
+    assert drafter_family != judge_family
+
+
+def test_same_family_raises_unless_allowed(tmp_path: Path) -> None:
+    bad = {
+        "budgets": {
+            "max_rounds": 3,
+            "max_usd_per_run": 0.25,
+            "max_call_seconds": 45,
+            "max_run_seconds": 180,
+            "max_input_tokens_per_run": 60000,
+            "max_output_tokens_per_run": 12000,
+        },
+        "roles": {
+            "curator": {
+                "model": "gemini/x",
+                "fallback_model": "groq/y",
+                "reasoning_effort": "minimal",
+                "temperature": 0.1,
+                "max_tokens": 100,
+            },
+            "drafter": {
+                "model": "gemini/drafter",
+                "fallback_model": "groq/y",
+                "reasoning_effort": "low",
+                "temperature": 0.7,
+                "max_tokens": 100,
+            },
+            "gate_tier1": {
+                "model": "gemini/t1",
+                "fallback_model": "groq/y",
+                "reasoning_effort": "minimal",
+                "temperature": 0.0,
+                "max_tokens": 100,
+            },
+            "gate_judge": {
+                "model": "gemini/judge",
+                "fallback_model": "openrouter/z",
+                "reasoning_effort": "high",
+                "temperature": 0.0,
+                "max_tokens": 100,
+            },
+            "derivatives": {
+                "model": "gemini/d",
+                "fallback_model": "groq/y",
+                "reasoning_effort": "low",
+                "temperature": 0.5,
+                "max_tokens": 100,
+            },
+        },
+    }
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(bad), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="family"):
+        load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+
+    cfg = load_config(
+        profile="sample",
+        repo_root=REPO_ROOT,
+        config_path=path,
+        allow_same_family=True,
+    )
+    assert cfg.roles["gate_judge"].model.startswith("gemini/")

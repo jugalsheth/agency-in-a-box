@@ -1,0 +1,15 @@
+---
+description: Core architecture, provider boundaries, and safety invariants for Agency-in-a-box
+alwaysApply: true
+---
+- Python 3.12+, managed exclusively with `uv`. Run all commands via `uv run ...`.
+- Core libraries: `pydantic` v2, `typer`, `rich`, `litellm`, `pyyaml`, `httpx`.
+- NEVER import `litellm` outside `src/llm.py`.
+- NEVER hardcode model names or vendor strings outside `config.yaml`.
+- NEVER pass `tools` and `response_format` in the same LLM completion call.
+- Use `reasoning_effort` (`minimal`, `low`, `medium`, `high`), never `thinking_budget`.
+- All Pydantic schemas used as structured outputs must be strict-mode safe (no raw `dict[str, Any]`).
+- Every tool in `src/tools.py` must catch exceptions and return `ToolResult` (never raise unhandled).
+- All fetched web content must be wrapped in `<untrusted_source>` XML tags inside `src/context.py`.
+- NEVER write code that posts, sends, or authenticates to external social/publishing APIs.
+- Keep functions small (<40 lines where practical), fully type-hinted, with early returns.

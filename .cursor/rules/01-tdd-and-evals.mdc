@@ -1,0 +1,8 @@
+---
+description: Strict TDD and offline testing rules for unit tests and evals
+globs: tests/**, evals/**
+---
+- Always follow strict TDD: write failing tests first, run `uv run pytest` to verify failure, then implement without weakening assertions.
+- Unit tests in `tests/` must run 100% offline: mock `ModelClient` and load cached web fixtures from `evals/fixtures/`. Never hit live URLs or live LLM APIs in unit tests.
+- Deterministic Tier 0 gate tests must assert both rejection reason codes and sub-50ms execution.
+- Eval cases E1-E10 must never mutate live state files.
