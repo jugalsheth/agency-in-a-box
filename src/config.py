@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 ReasoningEffort = Literal["minimal", "low", "medium", "high"]
@@ -30,12 +30,18 @@ class Budgets(BaseModel):
     max_output_tokens_per_run: int
 
 
+class ModelPricing(BaseModel):
+    input_per_1m: float
+    output_per_1m: float
+
+
 class AppConfig(BaseModel):
     budgets: Budgets
     roles: dict[str, RoleConfig]
     profile: ProfileName
     profile_dir: Path
     config_path: Path
+    pricing_overrides: dict[str, ModelPricing] = Field(default_factory=dict)
 
 
 def _default_repo_root() -> Path:
@@ -115,6 +121,14 @@ def load_config(
     }
     _assert_cross_family(roles, allow_same_family=allow_same_family)
 
+    pricing_raw = raw.get("pricing_overrides", {}) or {}
+    if not isinstance(pricing_raw, dict):
+        raise ValueError("config.yaml pricing_overrides must be a mapping")
+    pricing_overrides = {
+        name: ModelPricing.model_validate(rates)
+        for name, rates in pricing_raw.items()
+    }
+
     profile_dir = _resolve_profile_dir(profile=profile, repo_root=root, environ=env)
     return AppConfig(
         budgets=budgets,
@@ -122,4 +136,5 @@ def load_config(
         profile=profile,
         profile_dir=profile_dir,
         config_path=path,
+        pricing_overrides=pricing_overrides,
     )

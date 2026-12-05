@@ -213,14 +213,14 @@ def inspect_cmd(run_id: str) -> None:
         score.add_column("score", justify="right")
         score.add_column("floor", justify="right")
         score.add_column("floor_ok")
-        score.add_column("rationale")
+        score.add_column("rationale", overflow="fold")
         for d in tier2.dimensions:
             score.add_row(
                 d.dimension,
                 str(d.score),
                 str(d.floor),
                 "yes" if d.passed_floor else "no",
-                d.rationale[:80],
+                d.rationale,
             )
         console.print(score)
         console.print(f"summary: {tier2.summary}")

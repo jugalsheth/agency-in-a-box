@@ -239,3 +239,27 @@ def test_tier2_uses_gate_judge_role(tmp_path: Path) -> None:
     # Prompt should include brand/gatekeeper context cues
     blob = " ".join(m["content"] for m in client.calls[0]["messages"])
     assert "friend_test" in blob or "Judge" in blob or "rubric" in blob.lower()
+
+
+def test_tier2_system_prompt_includes_scoring_anchors(tmp_path: Path) -> None:
+    verdict = JudgeVerdict(
+        passed=True,
+        total_score=24,
+        ship_threshold=24,
+        dimensions=_dims(score=4),
+        actionable_revisions=[],
+        summary="ships",
+    )
+    client = RecordingClient(verdict)
+    run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client)  # type: ignore[arg-type]
+    system = client.calls[0]["messages"][0]["content"]
+    assert "5/5" in system and "Exceptional" in system
+    assert "4/5" in system and "publishable" in system.lower()
+    assert "3/5" in system and "Passable" in system
+    assert "0-2/5" in system or "0–2/5" in system
+    assert "gate_zero_viewer_rule" in system
+    assert "who this is for" in system.lower()
+    assert "this video is for" in system.lower()  # explicit non-requirement note
+    assert "ship_threshold is 24" in system or "ship_threshold=24" in system
+    assert "floor" in system.lower()
+    assert "JudgeVerdict" in system

@@ -2,14 +2,25 @@ from __future__ import annotations
 
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
-from evals.run_evals import confusion, run_suite
+from evals.run_evals import (
+    EvalReport,
+    confusion,
+    format_rate,
+    run_suite,
+    tier2_metrics,
+    tier2_pairs,
+)
+from src.schemas import JudgeVerdict, Tier1Result
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 AS_OF = date(2026, 4, 5)
 REPORT_DATE = date(2026, 12, 4)
+FIXTURES = REPO_ROOT / "evals" / "fixtures" / "cached"
 
 
 @pytest.fixture(scope="module")
@@ -117,11 +128,241 @@ def test_repeats_record_pass_n_consistency(tmp_path: Path) -> None:
 def test_report_includes_judge_tpr_tnr(suite_once: tuple[object, Path]) -> None:
     report, report_dir = suite_once
     text = (report_dir / "2026-12-04.md").read_text(encoding="utf-8")
-    assert "TPR=1.000" in text
-    assert "TNR=1.000" in text
+    assert "Overall TPR=1.000" in text or "TPR=1.000" in text
+    assert "Overall TNR=1.000" in text or "TNR=1.000" in text
     assert "defect-detection" in text.lower()
     assert report.tpr == 1.0  # type: ignore[attr-defined]
     assert report.tnr == 1.0  # type: ignore[attr-defined]
+    # Offline fixtures: only E1–E3 reach Tier 2 (all human_pass) → TPR N/A, TNR 1.0
+    assert report.tier2_tpr is None  # type: ignore[attr-defined]
+    assert report.tier2_tnr == 1.0  # type: ignore[attr-defined]
+    assert "Tier-2 TPR=N/A" in text
+    assert "Tier-2 TNR=1.000" in text
+
+
+def test_report_includes_pass_n_mode_and_usd(tmp_path: Path) -> None:
+    report = run_suite(
+        profile="sample",
+        repeats=3,
+        live=False,
+        repo_root=REPO_ROOT,
+        report_dir=tmp_path,
+        as_of=AS_OF,
+        report_date=REPORT_DATE,
+    )
+    text = (tmp_path / "2026-12-04.md").read_text(encoding="utf-8")
+    assert "mode: offline" in text.lower()
+    assert "Repeats: 3" in text
+    assert "pass^3=" in text.lower()
+    assert "usd" in text.lower()
+    assert report.pass_n_rate == 1.0
+    assert report.total_usd == 0.0
+    assert report.mode == "offline"
+    assert all(c.matched and len(c.outcomes) == 3 for c in report.cases)
+
+
+def test_report_bullets_include_tier_score_and_reason(tmp_path: Path) -> None:
+    report = run_suite(
+        profile="sample",
+        repeats=1,
+        live=False,
+        delay=0.0,
+        repo_root=REPO_ROOT,
+        report_dir=tmp_path,
+        as_of=AS_OF,
+        report_date=REPORT_DATE,
+    )
+    text = (tmp_path / "2026-12-04.md").read_text(encoding="utf-8")
+    assert "tier=T2" in text
+    assert "score=24/30" in text
+    assert "tier=T1" in text
+    assert "UNSOURCED_NUMBER" in text or "INVENTED_ANECDOTE" in text
+    assert "tier=T0" in text
+    e1 = _case(report, "E1")
+    assert e1.deciding_tier == "T2"  # type: ignore[attr-defined]
+    assert e1.tier2_score == 24  # type: ignore[attr-defined]
+    e4 = _case(report, "E4")
+    assert e4.deciding_tier == "T1"  # type: ignore[attr-defined]
+    assert "UNSOURCED_NUMBER" in (e4.top_failure or "")  # type: ignore[attr-defined]
+    e5 = _case(report, "E5")
+    assert e5.deciding_tier == "T0"  # type: ignore[attr-defined]
+
+
+def test_live_uses_model_client_for_gate_cases_not_e6_e9_e10(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--live swaps fixtures for ModelClient on gate paths; E6/E9/E10 stay offline."""
+    constructed: list[str] = []
+    judge_roles: list[str] = []
+    tier1_pass = Tier1Result.model_validate_json(
+        (FIXTURES / "tier1_pass.json").read_text(encoding="utf-8")
+    )
+    tier1_e4 = Tier1Result.model_validate_json(
+        (FIXTURES / "e4_tier1_unsourced.json").read_text(encoding="utf-8")
+    )
+    tier1_e7 = Tier1Result.model_validate_json(
+        (FIXTURES / "e7_tier1_anecdote.json").read_text(encoding="utf-8")
+    )
+    tier2_pass = JudgeVerdict.model_validate_json(
+        (FIXTURES / "tier2_pass.json").read_text(encoding="utf-8")
+    )
+
+    class FakeModelClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            constructed.append("yes")
+            self.spent = 0.0
+
+        def complete(
+            self,
+            role: str,
+            messages: list[dict[str, Any]],
+            *,
+            response_format: type | None = None,
+            tools: list | None = None,
+            step: str = "complete",
+        ) -> SimpleNamespace:
+            user = messages[-1]["content"] if messages else ""
+            self.spent += 0.01
+            if role == "gate_judge":
+                judge_roles.append(role)
+                return SimpleNamespace(parsed=tier2_pass, usd_cost=0.01)
+            if role == "gate_tier1":
+                if "87%" in user or "quit" in user.lower():
+                    parsed: Tier1Result | JudgeVerdict = tier1_e4
+                elif "blackout" in user.lower():
+                    parsed = tier1_e7
+                else:
+                    parsed = tier1_pass
+                return SimpleNamespace(parsed=parsed, usd_cost=0.01)
+            raise ValueError(f"unexpected role: {role}")
+
+    monkeypatch.setattr("evals.run_evals.ModelClient", FakeModelClient)
+    sleeps: list[float] = []
+    monkeypatch.setattr("evals.run_evals.time.sleep", sleeps.append)
+
+    report = run_suite(
+        profile="sample",
+        repeats=1,
+        live=True,
+        delay=0.05,
+        repo_root=REPO_ROOT,
+        report_dir=tmp_path,
+        as_of=AS_OF,
+        report_date=REPORT_DATE,
+    )
+    assert sleeps  # --delay applied between live LLM calls
+    assert all(s == 0.05 for s in sleeps)
+    assert report.mode == "live"
+    assert constructed
+    assert report.total_usd > 0
+    assert judge_roles  # E1–E3 reach Tier 2 via live client
+    text = (tmp_path / f"{REPORT_DATE.isoformat()}.md").read_text(encoding="utf-8")
+    assert "mode: live" in text.lower()
+    assert _case(report, "E6").matched is True  # type: ignore[attr-defined]
+    assert _case(report, "E9").matched is True  # type: ignore[attr-defined]
+    assert _case(report, "E10").matched is True  # type: ignore[attr-defined]
+
+
+def test_confusion_reports_overall_and_tier2_separately() -> None:
+    overall = confusion([("reject", "reject"), ("pass", "pass"), ("reject", "reject")])
+    tier2 = confusion([("pass", "pass")])
+    assert overall.tpr == 1.0
+    assert overall.tnr == 1.0
+    assert tier2.tnr == 1.0
+    assert tier2.tpr is None  # no human_reject samples reached Tier 2
+
+
+def test_tier2_tpr_na_when_all_rejects_short_circuit_before_tier2(tmp_path: Path) -> None:
+    """Tier-2 TPR is N/A when only pass cases reach Tier 2 (rejects stopped at T0/T1)."""
+    from evals.run_evals import CaseResult
+
+    cases = [
+        CaseResult(
+            case_id="E1",
+            expected="PASS",
+            human_label="pass",
+            outcomes=["PASS"],
+            consistent=True,
+            matched=True,
+            tier2_called=True,
+            deciding_tier="T2",
+            tier2_score=24,
+        ),
+        CaseResult(
+            case_id="E4",
+            expected="REJECT",
+            human_label="reject",
+            outcomes=["REJECT"],
+            consistent=True,
+            matched=True,
+            tier2_called=False,
+            deciding_tier="T1",
+            top_failure="UNSOURCED_NUMBER",
+        ),
+        CaseResult(
+            case_id="E5",
+            expected="REJECT",
+            human_label="reject",
+            outcomes=["REJECT"],
+            consistent=True,
+            matched=True,
+            tier2_called=False,
+            deciding_tier="T0",
+            top_failure="BANNED_PHRASE",
+        ),
+        CaseResult(
+            case_id="E10",
+            expected="REJECT",
+            human_label="reject",
+            outcomes=["REJECT"],
+            consistent=True,
+            matched=True,
+            tier2_called=False,
+        ),
+    ]
+    pairs = tier2_pairs(cases)
+    assert pairs == [("pass", "PASS")]
+    tpr, tnr = tier2_metrics(cases)
+    assert tpr is None
+    assert tnr == 1.0
+    report = EvalReport(
+        tpr=1.0,
+        tnr=1.0,
+        tier2_tpr=tpr,
+        tier2_tnr=tnr,
+        pass_n_rate=1.0,
+        total_usd=0.0,
+        mode="live",
+        cases=cases,
+    )
+    from evals.run_evals import _write_report
+
+    _write_report(report, tmp_path, REPORT_DATE, "sample", repeats=1)
+    text = (tmp_path / f"{REPORT_DATE.isoformat()}.md").read_text(encoding="utf-8")
+    assert "Tier-2 TPR=N/A" in text
+    assert "Tier-2 TNR=1.000" in text
+
+
+def test_tier2_metrics_na_when_no_tier2_samples(tmp_path: Path) -> None:
+    """If every case short-circuits before Tier 2, Tier-2 TPR/TNR render as N/A."""
+    assert format_rate(None) == "N/A"
+    assert tier2_pairs([]) == []
+    report = EvalReport(
+        tpr=1.0,
+        tnr=1.0,
+        tier2_tpr=None,
+        tier2_tnr=None,
+        pass_n_rate=1.0,
+        total_usd=0.0,
+        mode="live",
+        cases=[],
+    )
+    from evals.run_evals import _write_report
+
+    _write_report(report, tmp_path, REPORT_DATE, "sample", repeats=1)
+    text = (tmp_path / f"{REPORT_DATE.isoformat()}.md").read_text(encoding="utf-8")
+    assert "Tier-2 TPR=N/A" in text
+    assert "Tier-2 TNR=N/A" in text
 
 
 def test_tpr_drops_when_judge_misses_a_human_reject() -> None:

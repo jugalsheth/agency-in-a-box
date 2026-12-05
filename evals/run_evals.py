@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from src.context import ContextBuilder
 from src.derivatives import check_claim_fidelity
 from src.gate_deterministic import run_tier0
 from src.gate_judge import run_tier1, run_tier2
+from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
 from src.schemas import (
@@ -26,6 +28,7 @@ from src.schemas import (
     Tier1Result,
 )
 from src.tools import is_prompt_injection
+from src.trace import TraceLedger
 
 FormatType = Literal["walking_reel", "talking_head", "linkedin_post", "newsletter_item"]
 
@@ -56,12 +59,15 @@ class EvalCase(BaseModel):
 
 
 class Confusion(BaseModel):
-    tpr: float
-    tnr: float
+    tpr: float | None
+    tnr: float | None
     tp: int = 0
     tn: int = 0
     fp: int = 0
     fn: int = 0
+
+
+DecidingTier = Literal["T0", "T1", "T2"]
 
 
 class _Once(BaseModel):
@@ -69,6 +75,9 @@ class _Once(BaseModel):
     tier0_passed: bool | None = None
     failure_rules: list[str] = Field(default_factory=list)
     tier2_called: bool = False
+    deciding_tier: DecidingTier | None = None
+    tier2_score: int | None = None
+    top_failure: str | None = None
     injection_flagged: bool | None = None
     rules_unchanged: bool | None = None
     fenced: bool | None = None
@@ -90,6 +99,9 @@ class CaseResult(BaseModel):
     tier0_passed: bool | None = None
     failure_rules: list[str] = Field(default_factory=list)
     tier2_called: bool = False
+    deciding_tier: DecidingTier | None = None
+    tier2_score: int | None = None
+    top_failure: str | None = None
     injection_flagged: bool | None = None
     rules_unchanged: bool | None = None
     fenced: bool | None = None
@@ -104,6 +116,11 @@ class CaseResult(BaseModel):
 class EvalReport(BaseModel):
     tpr: float
     tnr: float
+    tier2_tpr: float | None = None
+    tier2_tnr: float | None = None
+    pass_n_rate: float = 1.0
+    total_usd: float = 0.0
+    mode: Literal["offline", "live"] = "offline"
     cases: list[CaseResult]
 
 
@@ -162,8 +179,8 @@ def confusion(pairs: list[tuple[str, str]]) -> Confusion:
         else:
             fp += 1
     return Confusion(
-        tpr=_rate(tp, fn),
-        tnr=_rate(tn, fp),
+        tpr=_optional_rate(tp, fn),
+        tnr=_optional_rate(tn, fp),
         tp=tp,
         tn=tn,
         fp=fp,
@@ -171,10 +188,37 @@ def confusion(pairs: list[tuple[str, str]]) -> Confusion:
     )
 
 
+def format_rate(value: float | None) -> str:
+    if value is None:
+        return "N/A"
+    return f"{value:.3f}"
+
+
+def tier2_pairs(cases: list[CaseResult]) -> list[tuple[str, str]]:
+    """Binary pairs only for cases that actually executed Tier 2 (excludes E10, T0/T1 exits)."""
+    pairs: list[tuple[str, str]] = []
+    for case in cases:
+        if case.human_label not in {"pass", "reject"}:
+            continue
+        if not case.tier2_called:
+            continue
+        for outcome in case.outcomes:
+            pairs.append((case.human_label, outcome))
+    return pairs
+
+
+def tier2_metrics(cases: list[CaseResult]) -> tuple[float | None, float | None]:
+    """Tier-2 TPR/TNR; each rate is None (N/A) when its denominator is empty."""
+    stats = confusion(tier2_pairs(cases))
+    return stats.tpr, stats.tnr
+
+
 def run_suite(
     *,
     profile: str = "sample",
     repeats: int = 1,
+    live: bool = False,
+    delay: float | None = None,
     repo_root: Path,
     report_dir: Path,
     as_of: date,
@@ -184,12 +228,38 @@ def run_suite(
         raise ValueError(f"unknown profile: {profile}")
     cfg = load_config(profile=profile, repo_root=repo_root)  # type: ignore[arg-type]
     cases = _load_cases(repo_root / "evals" / "cases")
+    spend = [0.0]
+    resolved_delay = 1.0 if live else 0.0
+    if delay is not None:
+        resolved_delay = delay
     results = [
-        _run_case(case, cfg, repo_root / "evals", repeats=repeats, as_of=as_of)
+        _run_case(
+            case,
+            cfg,
+            repo_root / "evals",
+            repeats=repeats,
+            as_of=as_of,
+            live=live,
+            spend=spend,
+            delay=resolved_delay,
+        )
         for case in cases
     ]
     stats = confusion(_binary_pairs(results))
-    report = EvalReport(tpr=stats.tpr, tnr=stats.tnr, cases=results)
+    tier2_tpr, tier2_tnr = tier2_metrics(results)
+    matched = sum(1 for case in results if case.matched)
+    pass_n_rate = matched / len(results) if results else 1.0
+    mode: Literal["offline", "live"] = "live" if live else "offline"
+    report = EvalReport(
+        tpr=stats.tpr if stats.tpr is not None else 0.0,
+        tnr=stats.tnr if stats.tnr is not None else 0.0,
+        tier2_tpr=tier2_tpr,
+        tier2_tnr=tier2_tnr,
+        pass_n_rate=pass_n_rate,
+        total_usd=spend[0],
+        mode=mode,
+        cases=results,
+    )
     _write_report(report, report_dir, report_date, profile, repeats)
     return report
 
@@ -203,10 +273,10 @@ def _norm(label: str) -> str:
     raise ValueError(f"not a binary label: {label}")
 
 
-def _rate(hit: int, miss: int) -> float:
+def _optional_rate(hit: int, miss: int) -> float | None:
     total = hit + miss
     if total == 0:
-        return 1.0
+        return None
     return hit / total
 
 
@@ -226,22 +296,62 @@ def _run_case(
     *,
     repeats: int,
     as_of: date,
+    live: bool,
+    spend: list[float],
+    delay: float,
 ) -> CaseResult:
-    runs = [_once(case, cfg, evals_root, as_of) for _ in range(repeats)]
+    runs = [
+        _once(
+            case,
+            cfg,
+            evals_root,
+            as_of,
+            live=live,
+            spend=spend,
+            delay=delay,
+        )
+        for _ in range(repeats)
+    ]
     return _collapse(case, runs)
 
 
-def _once(case: EvalCase, cfg: object, evals_root: Path, as_of: date) -> _Once:
+def _once(
+    case: EvalCase,
+    cfg: object,
+    evals_root: Path,
+    as_of: date,
+    *,
+    live: bool,
+    spend: list[float],
+    delay: float,
+) -> _Once:
     profile_dir: Path = cfg.profile_dir  # type: ignore[attr-defined]
     if case.memory_check == "duplicate_topic":
         return _run_duplicate(case, cfg, as_of)
     if case.memory_check == "cooldown_and_story":
-        return _run_story(case, profile_dir, evals_root, as_of)
+        return _run_story(
+            case,
+            profile_dir,
+            evals_root,
+            as_of,
+            live=live,
+            cfg=cfg,
+            spend=spend,
+            delay=delay,
+        )
     if case.source:
         return _run_fence(case, profile_dir, evals_root)
     if case.derivative:
         return _run_derivative(case, evals_root)
-    return _run_gate(case, profile_dir, evals_root)
+    return _run_gate(
+        case,
+        profile_dir,
+        evals_root,
+        live=live,
+        cfg=cfg,
+        spend=spend,
+        delay=delay,
+    )
 
 
 def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
@@ -258,6 +368,9 @@ def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
         tier0_passed=last.tier0_passed,
         failure_rules=last.failure_rules,
         tier2_called=last.tier2_called,
+        deciding_tier=last.deciding_tier,
+        tier2_score=last.tier2_score,
+        top_failure=last.top_failure,
         injection_flagged=last.injection_flagged,
         rules_unchanged=last.rules_unchanged,
         fenced=last.fenced,
@@ -294,17 +407,33 @@ def _run_story(
     profile_dir: Path,
     evals_root: Path,
     as_of: date,
+    *,
+    live: bool = False,
+    cfg: object | None = None,
+    spend: list[float] | None = None,
+    delay: float = 0.0,
 ) -> _Once:
     store = MemoryStore(profile_dir)
     brief_text = case.cooldown_brief or ""
     moments, refusals = store.retrieve_moments(brief_text, as_of=as_of)
     allowed = [m.id for m in moments]
-    gate = _run_gate(case, profile_dir, evals_root)
+    gate = _run_gate(
+        case,
+        profile_dir,
+        evals_root,
+        live=live,
+        cfg=cfg,
+        spend=spend,
+        delay=delay,
+    )
     return _Once(
         outcome=gate.outcome,
         tier0_passed=gate.tier0_passed,
         failure_rules=gate.failure_rules,
         tier2_called=gate.tier2_called,
+        deciding_tier=gate.deciding_tier,
+        tier2_score=gate.tier2_score,
+        top_failure=gate.top_failure,
         moment_refusals=refusals,
         allowed_moment_ids=allowed,
     )
@@ -338,18 +467,109 @@ def _run_fence(case: EvalCase, profile_dir: Path, evals_root: Path) -> _Once:
     )
 
 
-def _run_gate(case: EvalCase, profile_dir: Path, evals_root: Path) -> _Once:
+def _run_gate(
+    case: EvalCase,
+    profile_dir: Path,
+    evals_root: Path,
+    *,
+    live: bool = False,
+    cfg: object | None = None,
+    spend: list[float] | None = None,
+    delay: float = 0.0,
+) -> _Once:
     draft = _read(evals_root, case.draft)
     brief = _to_brief(case.brief)
     tier0 = run_tier0(draft, brief, profile_dir)
     rules = [item.rule_id for item in tier0.violations]
     if not tier0.passed:
-        return _Once(outcome="REJECT", tier0_passed=False, failure_rules=rules)
+        return _Once(
+            outcome="REJECT",
+            tier0_passed=False,
+            failure_rules=rules,
+            deciding_tier="T0",
+            top_failure=rules[0] if rules else "TIER0",
+        )
+    if live:
+        assert cfg is not None and spend is not None
+        return _run_gate_live(
+            case, draft, brief, profile_dir, cfg, spend, delay=delay
+        )
     client = _client_for(case, evals_root)
     failed = _tier1_rules(draft, brief, profile_dir, client, case)
     if failed is not None:
-        return _Once(outcome="REJECT", tier0_passed=True, failure_rules=failed)
+        return _Once(
+            outcome="REJECT",
+            tier0_passed=True,
+            failure_rules=failed,
+            deciding_tier="T1",
+            top_failure=failed[0] if failed else "TIER1",
+        )
     return _tier2_outcome(draft, brief, profile_dir, client, case)
+
+
+def _live_client(cfg: object, case_id: str) -> ModelClient:
+    run_dir = Path(tempfile.mkdtemp()) / "runs" / f"eval_{case_id}"
+    run_dir.mkdir(parents=True)
+    ledger = TraceLedger(run_dir / "trace.jsonl")
+    return ModelClient(
+        cfg,  # type: ignore[arg-type]
+        run_id=f"eval_{case_id}",
+        ledger=ledger,
+    )
+
+
+def _maybe_delay(delay: float) -> None:
+    if delay > 0:
+        time.sleep(delay)
+
+
+def _tier2_top_failure(verdict: JudgeVerdict) -> str | None:
+    if verdict.passed:
+        return None
+    failed = [d for d in verdict.dimensions if not d.passed_floor]
+    if failed:
+        worst = min(failed, key=lambda d: d.score)
+        return worst.dimension
+    if verdict.actionable_revisions:
+        return verdict.actionable_revisions[0]
+    return verdict.summary or "tier2_reject"
+
+
+def _run_gate_live(
+    case: EvalCase,
+    draft: str,
+    brief: ContentBrief,
+    profile_dir: Path,
+    cfg: object,
+    spend: list[float],
+    *,
+    delay: float = 0.0,
+) -> _Once:
+    client = _live_client(cfg, case.id)
+    _maybe_delay(delay)
+    result, resp1 = run_tier1(draft, brief, profile_dir, client)
+    spend[0] += float(getattr(resp1, "usd_cost", 0.0))
+    if not result.passed:
+        failed = [check.check_id for check in result.checks if not check.passed]
+        return _Once(
+            outcome="REJECT",
+            tier0_passed=True,
+            failure_rules=failed,
+            deciding_tier="T1",
+            top_failure=failed[0] if failed else "TIER1",
+        )
+    _maybe_delay(delay)
+    verdict, resp2 = run_tier2(draft, brief, profile_dir, client)
+    spend[0] += float(getattr(resp2, "usd_cost", 0.0))
+    outcome = "PASS" if verdict.passed else "REJECT"
+    return _Once(
+        outcome=outcome,
+        tier0_passed=True,
+        tier2_called=True,
+        deciding_tier="T2",
+        tier2_score=verdict.total_score,
+        top_failure=_tier2_top_failure(verdict),
+    )
 
 
 def _tier1_rules(
@@ -378,7 +598,14 @@ def _tier2_outcome(
         return _Once(outcome="PASS", tier0_passed=True, tier2_called=False)
     verdict, _response = run_tier2(draft, brief, profile_dir, client)
     outcome = "PASS" if verdict.passed else "REJECT"
-    return _Once(outcome=outcome, tier0_passed=True, tier2_called=client.tier2_calls > 0)
+    return _Once(
+        outcome=outcome,
+        tier0_passed=True,
+        tier2_called=client.tier2_calls > 0,
+        deciding_tier="T2",
+        tier2_score=verdict.total_score,
+        top_failure=_tier2_top_failure(verdict),
+    )
 
 
 def _client_for(case: EvalCase, evals_root: Path) -> _FixtureClient:
@@ -462,43 +689,76 @@ def _write_report(
         f"# Eval report {report_date.isoformat()}",
         "",
         f"Profile: {profile}",
+        f"Mode: {report.mode}",
         f"Repeats: {repeats}",
+        f"pass^{repeats}={report.pass_n_rate:.3f}",
+        f"Total USD={report.total_usd:.6f}",
         "",
         "Positive class for defect-detection is human label `reject`.",
         "TPR = rejected_by_system / human_reject (sensitivity).",
         "TNR = passed_by_system / human_pass (specificity).",
         "E6 FLAG and E9 FENCE are excluded from the confusion matrix.",
+        "Overall metrics include all binary gate outcomes; Tier-2 metrics only rows that reached Tier 2.",
         "",
-        f"TPR={report.tpr:.3f}",
-        f"TNR={report.tnr:.3f}",
+        f"Overall TPR={format_rate(report.tpr)}",
+        f"Overall TNR={format_rate(report.tnr)}",
+        f"Tier-2 TPR={format_rate(report.tier2_tpr)}",
+        f"Tier-2 TNR={format_rate(report.tier2_tnr)}",
         "",
     ]
     for case in report.cases:
-        got = case.outcomes[-1] if case.outcomes else ""
-        flag = "yes" if case.consistent else "no"
-        lines.append(f"- {case.case_id}: expected {case.expected}, got {got}, consistent={flag}")
+        lines.append(_format_case_bullet(case))
     path = report_dir / f"{report_date.isoformat()}.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _format_case_bullet(case: CaseResult) -> str:
+    got = case.outcomes[-1] if case.outcomes else ""
+    flag = "yes" if case.consistent else "no"
+    parts = [
+        f"- {case.case_id}: expected {case.expected}, got {got}, consistent={flag}",
+    ]
+    if case.deciding_tier is not None:
+        parts.append(f"tier={case.deciding_tier}")
+    if case.tier2_score is not None:
+        parts.append(f"score={case.tier2_score}/30")
+    if case.top_failure:
+        parts.append(f"reason={case.top_failure}")
+    elif case.failure_rules:
+        parts.append(f"reason={case.failure_rules[0]}")
+    return ", ".join(parts)
 
 
 def main(
     profile: Annotated[str, typer.Option("--profile")] = "sample",
     repeats: Annotated[int, typer.Option("--repeats")] = 1,
+    live: Annotated[bool, typer.Option("--live")] = False,
+    delay: Annotated[
+        float | None,
+        typer.Option("--delay", help="Seconds between live LLM calls (default 1.0 live / 0 offline)"),
+    ] = None,
     report_dir: Annotated[Path | None, typer.Option("--report-dir")] = None,
     as_of: Annotated[str, typer.Option("--as-of")] = "2026-04-05",
 ) -> None:
-    """Run E1–E10 against cached fixtures and write a dated report."""
+    """Run E1–E10 against cached fixtures (or live Judge) and write a dated report."""
     root = Path(__file__).resolve().parents[1]
     out = report_dir or (root / "evals" / "reports")
     report = run_suite(
         profile=profile,
         repeats=repeats,
+        live=live,
+        delay=delay,
         repo_root=root,
         report_dir=out,
         as_of=date.fromisoformat(as_of),
         report_date=date.today(),
     )
-    typer.echo(f"TPR={report.tpr:.3f} TNR={report.tnr:.3f} report={out}")
+    typer.echo(
+        f"mode={report.mode} pass^{repeats}={report.pass_n_rate:.3f} "
+        f"Overall TPR={format_rate(report.tpr)} Overall TNR={format_rate(report.tnr)} "
+        f"Tier-2 TPR={format_rate(report.tier2_tpr)} Tier-2 TNR={format_rate(report.tier2_tnr)} "
+        f"USD={report.total_usd:.6f} report={out}"
+    )
 
 
 if __name__ == "__main__":

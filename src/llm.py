@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,6 +20,7 @@ from src.trace import TraceLedger, TraceRecord
 # falsely required by LiteLLM's post-call JSONSchemaValidationError hook.
 litellm.enable_json_schema_validation = False
 litellm.drop_params = True  # provider portability: drop unsupported kwargs (e.g. reasoning_effort on Groq)
+litellm.suppress_debug_info = True  # silence "Give Feedback / Get Help" banners
 
 _RETRYABLE = (RateLimitError, ServiceUnavailableError)
 _MAX_ATTEMPTS_PER_MODEL = 3
@@ -31,6 +33,31 @@ def _is_json_validate_failed(exc: BaseException) -> bool:
 
 def _is_retryable(exc: BaseException) -> bool:
     return isinstance(exc, _RETRYABLE) or _is_json_validate_failed(exc)
+
+
+def _exc_status(exc: BaseException) -> str:
+    for attr in ("status_code", "code", "llm_provider"):
+        value = getattr(exc, attr, None)
+        if value is not None and value != "":
+            return str(value)
+    if _is_json_validate_failed(exc):
+        return "json_validate_failed"
+    return "-"
+
+
+def _warn_retryable(model: str, exc: BaseException, attempt: int) -> None:
+    print(
+        f"warning: retryable LLM error model={model} "
+        f"exc={type(exc).__name__} status={_exc_status(exc)} "
+        f"attempt={attempt + 1}/{_MAX_ATTEMPTS_PER_MODEL}",
+        file=sys.stderr,
+    )
+
+
+def _backoff_delay(attempt: int, *, rate_limit: bool = False) -> float:
+    # Rate limits: 2s, 4s, 8s; other retryables: 1s, 2s, 4s (+ small jitter).
+    base = 2 ** (attempt + 1) if rate_limit else 2**attempt
+    return base + random.uniform(0, 0.25)
 
 
 @dataclass(frozen=True)
@@ -77,10 +104,6 @@ def _nested_usage(usage: Any, parent: str, child: str) -> int:
 def _extract_content(response: Any) -> str:
     content = response.choices[0].message.content
     return content if isinstance(content, str) else ""
-
-
-def _backoff_delay(attempt: int) -> float:
-    return (2**attempt) + random.uniform(0, 0.25)
 
 
 def _reasoning_effort_for_model(model: str, effort: str) -> str:
@@ -142,7 +165,12 @@ class ModelClient:
             output_tokens = _usage_field(usage, "completion_tokens")
             cached_tokens = _nested_usage(usage, "prompt_tokens_details", "cached_tokens")
             thinking_tokens = _nested_usage(usage, "completion_tokens_details", "reasoning_tokens")
-            usd_cost = self._safe_cost(raw)
+            usd_cost = self._safe_cost(
+                raw,
+                model=model_used,
+                prompt_tokens=input_tokens,
+                completion_tokens=output_tokens,
+            )
 
             parsed: BaseModel | None = None
             if response_format is not None:
@@ -256,6 +284,7 @@ class ModelClient:
                         model_index == len(models) - 1
                         and attempt == _MAX_ATTEMPTS_PER_MODEL - 1
                     )
+                    _warn_retryable(model, exc, attempt)
                     if is_last_attempt:
                         self._log_trace(
                             step=step,
@@ -272,8 +301,9 @@ class ModelClient:
                             error=str(exc),
                         )
                         raise
-                    if attempt < _MAX_ATTEMPTS_PER_MODEL - 1:
-                        self._sleep(_backoff_delay(attempt))
+                    rate_limit = isinstance(exc, RateLimitError)
+                    if attempt < _MAX_ATTEMPTS_PER_MODEL - 1 or rate_limit:
+                        self._sleep(_backoff_delay(attempt, rate_limit=rate_limit))
                     # else: exhausted this model; fall through to next model
 
         assert last_error is not None
@@ -302,11 +332,26 @@ class ModelClient:
             kwargs["response_format"] = response_format
         return self._completion_fn(**kwargs)
 
-    def _safe_cost(self, response: Any) -> float:
+    def _safe_cost(
+        self,
+        response: Any,
+        *,
+        model: str,
+        prompt_tokens: int,
+        completion_tokens: int,
+    ) -> float:
         try:
-            return float(self._cost_fn(completion_response=response))
+            cost = float(self._cost_fn(completion_response=response))
         except Exception:
+            cost = 0.0
+        if cost > 0.0:
+            return cost
+        rates = self._config.pricing_overrides.get(model)
+        if rates is None:
             return 0.0
+        return (
+            prompt_tokens * rates.input_per_1m + completion_tokens * rates.output_per_1m
+        ) / 1_000_000
 
     def _log_trace(
         self,

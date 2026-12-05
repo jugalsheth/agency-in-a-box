@@ -59,6 +59,15 @@ def test_loads_budgets_and_roles_from_config_yaml() -> None:
     assert cfg.roles["gate_judge"].max_tokens == 4096
 
 
+def test_loads_pricing_overrides_from_config_yaml() -> None:
+    cfg = load_config(profile="sample", repo_root=REPO_ROOT)
+    assert "groq/openai/gpt-oss-120b" in cfg.pricing_overrides
+    rates = cfg.pricing_overrides["groq/openai/gpt-oss-120b"]
+    assert rates.input_per_1m > 0
+    assert rates.output_per_1m > 0
+    assert "groq/openai/gpt-oss-20b" in cfg.pricing_overrides
+
+
 def test_default_config_gate_judge_differs_in_family_from_drafter() -> None:
     cfg = load_config(profile="sample", repo_root=REPO_ROOT)
     drafter_family = cfg.roles["drafter"].model.split("/", 1)[0]

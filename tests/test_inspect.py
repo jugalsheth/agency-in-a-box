@@ -145,6 +145,110 @@ def test_inspect_renders_timeline_and_scorecard(tmp_path: Path, monkeypatch) -> 
     assert "friend_test" in out or "Judge" in out or "/30" in out
 
 
+def test_inspect_folds_full_judge_rationale(tmp_path: Path, monkeypatch) -> None:
+    long = (
+        "This dimension fails because the draft invents a garage kettlebell anecdote "
+        "that is not in allowed_moment_ids and never cites a banked moment id. "
+        "Revision: remove the personal story or swap to an allowed moment."
+    )
+    assert len(long) > 80
+
+    run_id = "run_inspect_rationale"
+    runs = tmp_path / "runs" / run_id
+    runs.mkdir(parents=True)
+    now = datetime.now(timezone.utc)
+    brief = ContentBrief(
+        topic="t",
+        format_type="walking_reel",
+        angle="a",
+        target_word_min=80,
+        target_word_max=140,
+        sources=[
+            SourceItem(
+                id="S1",
+                url="https://example.com",
+                title="T",
+                verified_facts=["f"],
+                raw_excerpt="e",
+            )
+        ],
+    )
+    dims = []
+    for i, d in enumerate(
+        (
+            "friend_test",
+            "gate_zero_viewer_rule",
+            "mechanical_loop",
+            "named_artifact",
+            "voice_fidelity",
+            "hook_strength",
+        )
+    ):
+        dims.append(
+            JudgeDimensionScore(
+                dimension=d,  # type: ignore[arg-type]
+                score=4,
+                floor=3,
+                passed_floor=True,
+                rationale=long if i == 0 else "ok",
+            )
+        )
+    verdict = JudgeVerdict(
+        passed=True,
+        total_score=24,
+        ship_threshold=24,
+        dimensions=dims,
+        actionable_revisions=[],
+        summary="ships",
+    )
+    gate = GateSummary(
+        round_num=1,
+        tier0=Tier0Result(passed=True, word_count=10, violations=[]),
+        tier1=Tier1Result(
+            passed=True,
+            checks=[
+                Tier1Check(
+                    check_id="UNSOURCED_NUMBER",
+                    passed=True,
+                    confidence=1.0,
+                    evidence="ok",
+                )
+            ],
+        ),
+        tier2=verdict,
+        passed=True,
+    )
+    final = "Draft text about calm walks near home [S1]."
+    state = RunState(
+        run_id=run_id,
+        profile="sample",
+        status="PASSED_GATE",
+        created_at=now,
+        updated_at=now,
+        raw_prompt="inspect rationale",
+        brief=brief,
+        attempts=[DraftAttempt(round_num=1, text=final, gate=gate)],
+        final_draft=final,
+    )
+    (runs / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
+    (runs / "trace.jsonl").write_text("", encoding="utf-8")
+
+    monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["inspect", run_id])
+    assert result.exit_code == 0, result.stdout + result.stderr
+    out = result.stdout
+    # Rich fold wraps across rows. Assert phrases from both halves of `long`
+    # so we prove the old rationale[:80] truncation is gone.
+    assert "garage kettlebell" in out
+    assert "anecdote that is not in" in out
+    assert "allowed_moment_ids" in out
+    assert "never cites a banked" in out
+    assert "swap to an allowed" in out
+    assert len(long) > 80
+
+
 def test_inspect_renders_memory_panel_when_present(tmp_path: Path, monkeypatch) -> None:
     run_id = "run_mem_inspect"
     runs = tmp_path / "runs" / run_id

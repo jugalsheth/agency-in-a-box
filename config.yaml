@@ -46,3 +46,12 @@ roles:
     reasoning_effort: "low"
     temperature: 0.5
     max_tokens: 1500
+
+# Fallback USD rates when LiteLLM has no pricing for a model (e.g. Groq OSS).
+pricing_overrides:
+  groq/openai/gpt-oss-120b:
+    input_per_1m: 0.15
+    output_per_1m: 0.60
+  groq/openai/gpt-oss-20b:
+    input_per_1m: 0.075
+    output_per_1m: 0.30

@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 import litellm
 
-from src.config import AppConfig, Budgets, RoleConfig
+from src.config import AppConfig, Budgets, ModelPricing, RoleConfig
 from src.llm import ModelClient
 from src.schemas import ContentBrief
 from src.trace import TraceLedger
@@ -62,7 +62,12 @@ def _role(model: str = "gemini/test-primary", fallback: str = "groq/test-fallbac
     )
 
 
-def _config(tmp_path: Path, role: RoleConfig | None = None) -> AppConfig:
+def _config(
+    tmp_path: Path,
+    role: RoleConfig | None = None,
+    *,
+    pricing_overrides: dict[str, ModelPricing] | None = None,
+) -> AppConfig:
     role_cfg = role or _role()
     return AppConfig(
         budgets=_budgets(),
@@ -70,7 +75,18 @@ def _config(tmp_path: Path, role: RoleConfig | None = None) -> AppConfig:
         profile="sample",
         profile_dir=tmp_path,
         config_path=tmp_path / "config.yaml",
+        pricing_overrides=pricing_overrides or {},
     )
+
+
+def _config_with_pricing(
+    tmp_path: Path,
+    *,
+    model: str,
+    overrides: dict[str, dict[str, float]],
+) -> AppConfig:
+    pricing = {name: ModelPricing.model_validate(rates) for name, rates in overrides.items()}
+    return _config(tmp_path, role=_role(model=model), pricing_overrides=pricing)
 
 
 def _fake_response(
@@ -180,7 +196,11 @@ def test_complete_happy_path_writes_trace_jsonl(tmp_path: Path) -> None:
     assert record["error"] is None
 
 
-def test_retries_on_429_then_succeeds(tmp_path: Path) -> None:
+def test_suppress_debug_info_enabled() -> None:
+    assert litellm.suppress_debug_info is True
+
+
+def test_retries_on_429_then_succeeds(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     calls: list[str] = []
 
     def completion_fn(**kwargs: Any) -> Any:
@@ -195,7 +215,41 @@ def test_retries_on_429_then_succeeds(tmp_path: Path) -> None:
     assert len(calls) >= 2
     sleeps: list[float] = client._test_sleeps  # type: ignore[attr-defined]
     assert len(sleeps) >= 1
-    assert sleeps[0] >= 1.0
+    assert sleeps[0] >= 2.0  # rate-limit backoff starts at ~2s
+    err = capsys.readouterr().err
+    assert "RateLimitError" in err
+    assert "gemini/test-primary" in err
+    assert "attempt=1" in err
+
+
+def test_json_validate_failed_warns_before_fallback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    primary = "groq/openai/gpt-oss-120b"
+    fallback = "groq/openai/gpt-oss-20b"
+
+    def completion_fn(**kwargs: Any) -> Any:
+        model = kwargs["model"]
+        if model == primary:
+            raise BadRequestError(
+                message='{"error":{"code":"json_validate_failed","failed_generation":""}}',
+                model=model,
+                llm_provider="groq",
+            )
+        return _fake_response('{"reply": "ok"}')
+
+    cfg = _config(tmp_path, role=_role(model=primary, fallback=fallback))
+    client = _make_client(tmp_path, completion_fn=completion_fn, config=cfg)
+    result = client.complete(
+        "curator",
+        [{"role": "user", "content": "judge"}],
+        response_format=SmokeSchema,
+    )
+    assert result.parsed is not None
+    err = capsys.readouterr().err
+    assert "BadRequestError" in err or "json_validate" in err.lower()
+    assert primary in err
+    assert "attempt=" in err
 
 
 def test_falls_back_to_fallback_model(tmp_path: Path) -> None:
@@ -335,6 +389,83 @@ def test_maps_minimal_reasoning_effort_to_low_for_non_gemini(tmp_path: Path) -> 
     client = _make_client(tmp_path, completion_fn=completion_fn, config=cfg)
     client.complete("curator", [{"role": "user", "content": "hi"}])
     assert captured == ["low"]
+
+
+def test_safe_cost_uses_pricing_overrides_when_litellm_returns_zero(tmp_path: Path) -> None:
+    """Groq models often return completion_cost=0.0; override must compute USD."""
+    overrides = {
+        "groq/openai/gpt-oss-120b": {"input_per_1m": 0.15, "output_per_1m": 0.60},
+    }
+    cfg = _config_with_pricing(
+        tmp_path, model="groq/openai/gpt-oss-120b", overrides=overrides
+    )
+
+    def completion_fn(**kwargs: Any) -> Any:
+        return _fake_response("ok", prompt_tokens=1_000_000, completion_tokens=500_000)
+
+    client = _make_client(
+        tmp_path,
+        completion_fn=completion_fn,
+        cost_fn=lambda **kwargs: 0.0,
+        config=cfg,
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    # (1e6 * 0.15 + 5e5 * 0.60) / 1e6 = 0.15 + 0.30 = 0.45
+    assert result.usd_cost == pytest.approx(0.45)
+    path: Path = client._test_ledger_path  # type: ignore[attr-defined]
+    record = json.loads(path.read_text(encoding="utf-8").strip())
+    assert record["usd_cost"] == pytest.approx(0.45)
+
+
+def test_safe_cost_uses_pricing_overrides_when_litellm_raises(tmp_path: Path) -> None:
+    overrides = {
+        "groq/openai/gpt-oss-20b": {"input_per_1m": 0.075, "output_per_1m": 0.30},
+    }
+    cfg = _config_with_pricing(
+        tmp_path, model="groq/openai/gpt-oss-20b", overrides=overrides
+    )
+
+    def completion_fn(**kwargs: Any) -> Any:
+        return _fake_response("ok", prompt_tokens=2_000_000, completion_tokens=1_000_000)
+
+    def cost_fn(**kwargs: Any) -> float:
+        raise Exception("No price for model")
+
+    client = _make_client(tmp_path, completion_fn=completion_fn, cost_fn=cost_fn, config=cfg)
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    # (2e6 * 0.075 + 1e6 * 0.30) / 1e6 = 0.15 + 0.30 = 0.45
+    assert result.usd_cost == pytest.approx(0.45)
+
+
+def test_safe_cost_prefers_nonzero_litellm_over_overrides(tmp_path: Path) -> None:
+    overrides = {
+        "groq/openai/gpt-oss-120b": {"input_per_1m": 0.15, "output_per_1m": 0.60},
+    }
+    cfg = _config_with_pricing(
+        tmp_path, model="groq/openai/gpt-oss-120b", overrides=overrides
+    )
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response(
+            "ok", prompt_tokens=100, completion_tokens=50
+        ),
+        cost_fn=lambda **kwargs: 0.0123,
+        config=cfg,
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert result.usd_cost == pytest.approx(0.0123)
+
+
+def test_safe_cost_stays_zero_when_no_override_and_litellm_zero(tmp_path: Path) -> None:
+    cfg = _config_with_pricing(tmp_path, model="groq/openai/gpt-oss-120b", overrides={})
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response("ok"),
+        cost_fn=lambda **kwargs: 0.0,
+        config=cfg,
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert result.usd_cost == 0.0
 
 
 def test_litellm_not_imported_outside_llm() -> None:

@@ -80,12 +80,24 @@ def run_tier2(
     rules = _brand_and_gatekeeper(profile_dir)
     system = (
         "You are the cross-family Judge. Score the draft on a /30 rubric. "
+        "Return JudgeVerdict JSON only. "
         "Dimensions (0-5 each): friend_test, gate_zero_viewer_rule, "
         "mechanical_loop, named_artifact, voice_fidelity, hook_strength. "
-        "Default floor is 3 for each dimension. "
+        "Default floor is 3 for each dimension (passed_floor=true iff score >= 3). "
         "ship_threshold is 24. Set passed=true only if total_score >= 24 "
-        "AND every dimension passed_floor. Return JudgeVerdict JSON. "
+        "AND every dimension passed_floor. "
         "Include actionable_revisions and a short summary.\n\n"
+        "Scoring anchors (use consistently):\n"
+        "- 5/5: Exceptional, sharp, zero friction.\n"
+        "- 4/5: Solid, publishable, clearly satisfies the dimension "
+        "(baseline for a good draft).\n"
+        "- 3/5: Passable but noticeably generic or thin "
+        "(meets floor; needs polish if multiple dimensions are 3).\n"
+        "- 0-2/5: Concrete rubric violation or missing element (fails floor).\n\n"
+        "gate_zero_viewer_rule: the opening 1-2 sentences must clearly signal "
+        "who this is for and what concrete takeaway/payoff they get. "
+        "Do not require literal phrases like \"this video is for...\"; "
+        "natural, implied audience + payoff in the open is enough for 4/5+.\n\n"
         f"{rules}"
     )
     user = (
