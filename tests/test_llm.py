@@ -9,8 +9,11 @@ import pytest
 from litellm.exceptions import RateLimitError, ServiceUnavailableError
 from pydantic import BaseModel
 
+import litellm
+
 from src.config import AppConfig, Budgets, RoleConfig
 from src.llm import ModelClient
+from src.schemas import ContentBrief
 from src.trace import TraceLedger
 
 
@@ -235,6 +238,46 @@ def test_structured_output_retries_once_on_validation_error(tmp_path: Path) -> N
     assert result.parsed is not None
     assert isinstance(result.parsed, SmokeSchema)
     assert result.parsed.reply == "pong"
+
+
+def test_content_brief_omitted_defaults_parse_via_model_client(tmp_path: Path) -> None:
+    """Pydantic owns validation; LiteLLM must not require fields that have defaults."""
+    assert litellm.enable_json_schema_validation is False
+
+    # Omits allowed_moment_ids (brief) and injection_flagged (source)
+    payload = {
+        "topic": "zone 2 walks",
+        "format_type": "walking_reel",
+        "angle": "keep it simple",
+        "target_word_min": 80,
+        "target_word_max": 140,
+        "sources": [
+            {
+                "id": "S1",
+                "url": "https://example.com",
+                "title": "Easy walks",
+                "verified_facts": ["walks help"],
+                "raw_excerpt": "easy aerobic walks",
+            }
+        ],
+    }
+
+    def completion_fn(**kwargs: Any) -> Any:
+        assert kwargs.get("response_format") is ContentBrief
+        return _fake_response(json.dumps(payload))
+
+    client = _make_client(tmp_path, completion_fn=completion_fn)
+    result = client.complete(
+        "curator",
+        [{"role": "user", "content": "curate"}],
+        response_format=ContentBrief,
+        step="curate",
+    )
+
+    assert isinstance(result.parsed, ContentBrief)
+    assert result.parsed.allowed_moment_ids == []
+    assert len(result.parsed.sources) == 1
+    assert result.parsed.sources[0].injection_flagged is False
 
 
 def test_maps_minimal_reasoning_effort_to_low_for_non_gemini(tmp_path: Path) -> None:

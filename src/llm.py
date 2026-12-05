@@ -14,7 +14,10 @@ from pydantic import BaseModel, ValidationError
 from src.config import AppConfig, RoleConfig
 from src.trace import TraceLedger, TraceRecord
 
-litellm.enable_json_schema_validation = True
+# Pydantic model_validate_json() is the sole schema validator so fields with
+# default / default_factory (e.g. ContentBrief.allowed_moment_ids) are not
+# falsely required by LiteLLM's post-call JSONSchemaValidationError hook.
+litellm.enable_json_schema_validation = False
 litellm.drop_params = True  # provider portability: drop unsupported kwargs (e.g. reasoning_effort on Groq)
 
 _RETRYABLE = (RateLimitError, ServiceUnavailableError)
