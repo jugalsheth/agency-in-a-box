@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 
 ReasoningEffort = Literal["minimal", "low", "medium", "high"]
-ProfileName = Literal["sample", "private"]
+ProfileName = str
 
 
 class RoleConfig(BaseModel):
@@ -64,7 +64,7 @@ def _resolve_profile_dir(
     raw = environ.get("AGENCY_PRIVATE_DIR", "").strip()
     if not raw:
         raise ValueError(
-            "AGENCY_PRIVATE_DIR is required when profile='private'"
+            "AGENCY_PRIVATE_DIR is required when profile is not 'sample'"
         )
 
     private_dir = Path(raw).expanduser().resolve()
@@ -72,7 +72,14 @@ def _resolve_profile_dir(
     try:
         private_dir.relative_to(repo_resolved)
     except ValueError:
-        return private_dir
+        named = private_dir / "profiles" / profile
+        if named.is_dir():
+            return named.resolve()
+        if profile == "private":
+            return private_dir
+        raise ValueError(
+            f"profile '{profile}' not found under {private_dir / 'profiles'}"
+        ) from None
 
     raise ValueError(
         "AGENCY_PRIVATE_DIR must not point inside the public repository"

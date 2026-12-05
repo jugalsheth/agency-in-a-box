@@ -179,7 +179,7 @@ class MemoryLookupResult(BaseModel):
 
 class RunState(BaseModel):
     run_id: str
-    profile: Literal["sample", "private"]
+    profile: str
     status: RunStatus = "INIT"
     created_at: datetime
     updated_at: datetime

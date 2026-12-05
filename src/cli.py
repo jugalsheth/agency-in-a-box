@@ -250,7 +250,11 @@ def _memory_panel(memory: MemoryLookupResult) -> Panel:
 
 
 def _prompt_review() -> tuple[str, str, str | None, list[str] | None]:
-    action = typer.prompt("Action [approve/edit/reject]").strip().lower()
+    allowed = {"approve", "edit", "reject"}
+    while True:
+        action = typer.prompt("Action [approve/edit/reject]").strip().lower()
+        if action in allowed:
+            break
     rationale = typer.prompt("Rationale")
     if action == "edit":
         edited_path = Path(typer.prompt("Path to edited draft").strip())
@@ -262,14 +266,25 @@ def _prompt_review() -> tuple[str, str, str | None, list[str] | None]:
     return action, rationale, None, None
 
 
+def _profile_for_review(run_id: str, profile: str | None, root: Path) -> str:
+    if profile is not None:
+        return profile
+    state_path = root / "runs" / run_id / "state.json"
+    if not state_path.is_file():
+        raise typer.BadParameter(f"no state.json for run_id={run_id}")
+    state = RunState.model_validate_json(state_path.read_text(encoding="utf-8"))
+    return state.profile
+
+
 @app.command("review")
 def review_cmd(
     run_id: str,
-    profile: ProfileName = typer.Option("sample", "--profile"),
+    profile: Optional[str] = typer.Option(None, "--profile"),
 ) -> None:
     """Approve, edit, or reject a gate-passed draft."""
     root = _repo_root()
-    cfg = load_config(profile=profile, repo_root=root)
+    resolved = _profile_for_review(run_id, profile, root)
+    cfg = load_config(profile=resolved, repo_root=root)
     action, rationale, edited_text, failure_tags = _prompt_review()
     apply_review(
         run_id,

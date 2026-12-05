@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from src.cli import app
+from src.cli import _prompt_review, app
 from src.publish_check import content_sha256, load_approval_manifest
 from src.review import apply_review
 from src.schemas import ContentBrief, HumanFeedback, RunState, SourceItem
@@ -46,11 +46,12 @@ def _seed(
     *,
     status: str = "PASSED_GATE",
     brief: ContentBrief | None = None,
+    profile: str = "sample",
 ) -> None:
     now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
     state = RunState(
         run_id=run_id,
-        profile="sample",
+        profile=profile,
         status=status,  # type: ignore[arg-type]
         created_at=now,
         updated_at=now,
@@ -290,3 +291,96 @@ def test_reject_does_not_mutate_moments_or_topics(tmp_path: Path) -> None:
     assert (profile / "state" / "topics.json").read_bytes() == before_t
     assert (SAMPLE / "state" / "moments.json").read_bytes() == repo_m
     assert (SAMPLE / "state" / "topics.json").read_bytes() == repo_t
+
+
+def test_prompt_review_reprompts_on_typo_action(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = iter(["approve?", "approve", "ship it"])
+    monkeypatch.setattr("typer.prompt", lambda *a, **k: next(answers))
+
+    action, rationale, edited_text, failure_tags = _prompt_review()
+
+    assert action == "approve"
+    assert rationale == "ship it"
+    assert edited_text is None
+    assert failure_tags is None
+
+
+def test_review_without_profile_flag_uses_state_profile_for_memory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    private = tmp_path / "private-agency"
+    brand = private / "profiles" / "acme"
+    shutil.copytree(SAMPLE, brand)
+    (root / "config.yaml").write_text(
+        (REPO / "config.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    run_id = "run_acme"
+    draft = "alpha beta"
+    before_sample = json.loads((SAMPLE / "state" / "moments.json").read_text(encoding="utf-8"))
+    _seed(
+        root / "runs",
+        run_id,
+        draft,
+        brief=_brief(allowed=["M2"]),
+        profile="acme",
+    )
+
+    monkeypatch.setattr("src.cli._repo_root", lambda: root)
+    monkeypatch.setattr("src.cli.current_rule_commit_sha", lambda r: "c" * 40)
+    monkeypatch.setenv("AGENCY_PRIVATE_DIR", str(private))
+
+    reviewed = CliRunner().invoke(app, ["review", run_id], input="approve\nship it\n")
+    assert reviewed.exit_code == 0, reviewed.stdout + reviewed.stderr
+
+    moments = json.loads((brand / "state" / "moments.json").read_text(encoding="utf-8"))
+    m2 = next(m for m in moments if m["id"] == "M2")
+    assert m2["use_count"] == 1
+    assert (
+        json.loads((SAMPLE / "state" / "moments.json").read_text(encoding="utf-8"))
+        == before_sample
+    )
+
+
+def test_review_explicit_profile_overrides_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    private = tmp_path / "private-agency"
+    brand = private / "profiles" / "acme"
+    shutil.copytree(SAMPLE, brand)
+    sample_copy = root / "examples" / "sample-creator"
+    shutil.copytree(SAMPLE, sample_copy)
+    (root / "config.yaml").write_text(
+        (REPO / "config.yaml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    run_id = "run_override"
+    draft = "alpha beta"
+    _seed(
+        root / "runs",
+        run_id,
+        draft,
+        brief=_brief(allowed=["M2"]),
+        profile="acme",
+    )
+
+    monkeypatch.setattr("src.cli._repo_root", lambda: root)
+    monkeypatch.setattr("src.cli.current_rule_commit_sha", lambda r: "c" * 40)
+    monkeypatch.setenv("AGENCY_PRIVATE_DIR", str(private))
+
+    reviewed = CliRunner().invoke(
+        app, ["review", run_id, "--profile", "sample"], input="approve\nship it\n"
+    )
+    assert reviewed.exit_code == 0, reviewed.stdout + reviewed.stderr
+
+    sample_moments = json.loads(
+        (sample_copy / "state" / "moments.json").read_text(encoding="utf-8")
+    )
+    sample_m2 = next(m for m in sample_moments if m["id"] == "M2")
+    assert sample_m2["use_count"] == 1
+
+    brand_moments = json.loads((brand / "state" / "moments.json").read_text(encoding="utf-8"))
+    brand_m2 = next(m for m in brand_moments if m["id"] == "M2")
+    assert brand_m2["use_count"] == 0

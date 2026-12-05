@@ -136,3 +136,69 @@ def test_same_family_raises_unless_allowed(tmp_path: Path) -> None:
         allow_same_family=True,
     )
     assert cfg.roles["gate_judge"].model.startswith("gemini/")
+
+
+def test_named_profile_resolves_under_private_profiles(tmp_path: Path) -> None:
+    private = tmp_path / "private-agency"
+    brand = private / "profiles" / "acme"
+    brand.mkdir(parents=True)
+    (brand / "rules").mkdir()
+    cfg = load_config(
+        profile="acme",
+        repo_root=REPO_ROOT,
+        environ={"AGENCY_PRIVATE_DIR": str(private)},
+    )
+    assert cfg.profile == "acme"
+    assert cfg.profile_dir == brand.resolve()
+
+
+def test_private_falls_back_to_root_when_profiles_private_missing(tmp_path: Path) -> None:
+    private = tmp_path / "private-agency"
+    private.mkdir()
+    (private / "rules").mkdir()
+    cfg = load_config(
+        profile="private",
+        repo_root=REPO_ROOT,
+        environ={"AGENCY_PRIVATE_DIR": str(private)},
+    )
+    assert cfg.profile == "private"
+    assert cfg.profile_dir == private.resolve()
+
+
+def test_private_prefers_profiles_private_subdir_when_present(tmp_path: Path) -> None:
+    private = tmp_path / "private-agency"
+    nested = private / "profiles" / "private"
+    nested.mkdir(parents=True)
+    (nested / "rules").mkdir()
+    cfg = load_config(
+        profile="private",
+        repo_root=REPO_ROOT,
+        environ={"AGENCY_PRIVATE_DIR": str(private)},
+    )
+    assert cfg.profile_dir == nested.resolve()
+
+
+def test_named_profile_requires_agency_private_dir() -> None:
+    with pytest.raises(ValueError, match="AGENCY_PRIVATE_DIR"):
+        load_config(profile="acme", repo_root=REPO_ROOT, environ={})
+
+
+def test_named_profile_missing_subdir_raises(tmp_path: Path) -> None:
+    private = tmp_path / "private-agency"
+    private.mkdir()
+    with pytest.raises(ValueError, match="acme"):
+        load_config(
+            profile="acme",
+            repo_root=REPO_ROOT,
+            environ={"AGENCY_PRIVATE_DIR": str(private)},
+        )
+
+
+def test_named_profile_rejects_private_dir_inside_repo() -> None:
+    inside = REPO_ROOT / "examples"
+    with pytest.raises(ValueError, match="inside"):
+        load_config(
+            profile="acme",
+            repo_root=REPO_ROOT,
+            environ={"AGENCY_PRIVATE_DIR": str(inside)},
+        )
