@@ -22,7 +22,8 @@ jobs:
         run: uv sync --frozen
       - name: Run offline unit tests
         env:
-          COLUMNS: "120"
+          # Wide terminal so Rich CLI tables/help do not wrap mid-token in CI.
+          COLUMNS: "200"
           TERM: dumb
           NO_COLOR: "1"
         run: uv run pytest
