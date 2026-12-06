@@ -47,9 +47,22 @@ def _iter_trace_records(path: Path) -> list[TraceRecord]:
     return records
 
 
+_UNRESOLVED_COST_SOURCES = frozenset({None, "unknown"})
+
+
 def _is_undercounted(rec: TraceRecord) -> bool:
-    """ok call that consumed tokens but was priced at $0 (cost soft-fail)."""
-    return rec.ok and (rec.input_tokens + rec.output_tokens) > 0 and rec.usd_cost == 0
+    """ok call with tokens, usd_cost == 0, and an unresolved cost source.
+
+    cost_source None covers legacy traces and soft-fails that recorded no
+    source; "unknown" is the unresolved-estimate path. Deliberate or
+    non-success sources (litellm, override, cost_per_token, error) are not
+    flagged.
+    """
+    if not rec.ok or rec.usd_cost != 0:
+        return False
+    if (rec.input_tokens + rec.output_tokens) <= 0:
+        return False
+    return rec.cost_source in _UNRESOLVED_COST_SOURCES
 
 
 def _scan_trace(path: Path) -> tuple[float, int, int]:

@@ -39,7 +39,14 @@ def _state(
     (run_dir / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
 
 
-def _trace(runs: Path, run_id: str, *, costs: list[float], ok: bool = True) -> None:
+def _trace(
+    runs: Path,
+    run_id: str,
+    *,
+    costs: list[float],
+    ok: bool = True,
+    cost_source: str | None = None,
+) -> None:
     path = runs / run_id / "trace.jsonl"
     lines: list[str] = []
     for i, cost in enumerate(costs):
@@ -58,6 +65,7 @@ def _trace(runs: Path, run_id: str, *, costs: list[float], ok: bool = True) -> N
             latency_ms=100,
             ok=ok,
             error=None if ok else "boom",
+            cost_source=cost_source,  # type: ignore[arg-type]
         )
         lines.append(rec.model_dump_json())
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -125,7 +133,7 @@ def test_undercounted_when_budget_and_trace_both_zero(tmp_path: Path) -> None:
     from src.telemetry import summarize_telemetry
 
     runs = tmp_path / "runs"
-    # Coupled zeros: _safe_cost soft-failed, so budget and traces both say $0.
+    # Coupled zeros: _resolve_cost left cost unresolved, so budget and traces both say $0.
     _state(runs, "coupled", status="PASSED_GATE", usd=0.0)
     _trace(runs, "coupled", costs=[0.0, 0.01, 0.0])
     _state(runs, "clean", status="PASSED_GATE", usd=0.03)
@@ -135,6 +143,31 @@ def test_undercounted_when_budget_and_trace_both_zero(tmp_path: Path) -> None:
     assert summary.silent_cost_zero_runs == 0
     assert summary.undercounted_cost_calls == 2
     assert summary.undercounted_cost_run_ids == ["coupled"]
+
+
+def test_undercount_flags_unknown_cost_source(tmp_path: Path) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    _state(runs, "unk", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "unk", costs=[0.0], cost_source="unknown")
+
+    summary = summarize_telemetry(runs)
+    assert summary.undercounted_cost_calls == 1
+    assert summary.undercounted_cost_run_ids == ["unk"]
+
+
+@pytest.mark.parametrize("source", ["override", "litellm", "cost_per_token", "error"])
+def test_undercount_ignores_resolved_cost_sources(tmp_path: Path, source: str) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    _state(runs, "deliberate", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "deliberate", costs=[0.0], cost_source=source)
+
+    summary = summarize_telemetry(runs)
+    assert summary.undercounted_cost_calls == 0
+    assert summary.undercounted_cost_run_ids == []
 
 
 def test_undercount_ignores_failed_calls(tmp_path: Path) -> None:
