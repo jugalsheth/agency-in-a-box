@@ -255,3 +255,235 @@ def test_cli_feedback_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert result.exit_code == 0, blob
     assert "voice_fidelity" in blob
     assert "brand.md" in blob
+
+
+def _private_brand_profile(tmp_path: Path) -> Path:
+    """Minimal private profile with brand + gatekeeper for apply tests."""
+    private = tmp_path / "private-agency"
+    profile = private / "profiles" / "acme-fit"
+    rules = profile / "rules"
+    rules.mkdir(parents=True)
+    shutil.copy(SAMPLE / "rules" / "brand.md", rules / "brand.md")
+    shutil.copy(SAMPLE / "rules" / "gatekeeper.md", rules / "gatekeeper.md")
+    (profile / "state").mkdir()
+    (profile / "state" / "moments.json").write_text("[]\n", encoding="utf-8")
+    (profile / "state" / "topics.json").write_text("[]\n", encoding="utf-8")
+    (profile / "state" / "hooks.json").write_text("[]\n", encoding="utf-8")
+    (rules / "formats").mkdir()
+    (rules / "formats" / "walking_reel.md").write_text("# format\n", encoding="utf-8")
+    (profile / "profile.yaml").write_text("slug: acme-fit\n", encoding="utf-8")
+    return private
+
+
+def test_write_proposals_persists_versioned_files_under_private_dir(
+    tmp_path: Path,
+) -> None:
+    from src.feedback import summarize_feedback, write_proposals
+
+    runs = tmp_path / "runs"
+    private = _private_brand_profile(tmp_path)
+    _seed_feedback(
+        runs,
+        "w1",
+        verdict="rejected",
+        rationale="hype",
+        failure_tags=["voice_fidelity"],
+        profile="acme-fit",
+    )
+    _seed_feedback(
+        runs,
+        "w2",
+        verdict="rejected",
+        rationale="hype again",
+        failure_tags=["voice_fidelity"],
+        profile="acme-fit",
+    )
+    summary = summarize_feedback(runs, profile="acme-fit", min_count=2)
+    stored = write_proposals(summary, private_dir=private, profile="acme-fit")
+    assert len(stored) == 1
+    prop = stored[0]
+    assert prop.status == "pending"
+    assert prop.profile == "acme-fit"
+    assert prop.failure_tag == "voice_fidelity"
+    assert prop.target == "brand.md"
+    path = private / "feedback-proposals" / f"{prop.proposal_id}.json"
+    assert path.is_file()
+    # summarize alone must not mutate brand
+    brand = private / "profiles" / "acme-fit" / "rules" / "brand.md"
+    before = brand.read_text(encoding="utf-8")
+    assert "Add brand voice guidance" not in before
+
+
+def test_apply_proposal_appends_with_backup_and_requires_explicit_confirm(
+    tmp_path: Path,
+) -> None:
+    from src.feedback import apply_proposal, summarize_feedback, write_proposals
+
+    runs = tmp_path / "runs"
+    private = _private_brand_profile(tmp_path)
+    brand = private / "profiles" / "acme-fit" / "rules" / "brand.md"
+    before = brand.read_text(encoding="utf-8")
+    _seed_feedback(
+        runs,
+        "a1",
+        verdict="rejected",
+        rationale="sounded like a brochure",
+        failure_tags=["voice_fidelity"],
+        profile="acme-fit",
+    )
+    _seed_feedback(
+        runs,
+        "a2",
+        verdict="rejected",
+        rationale="brochure again",
+        failure_tags=["voice_fidelity"],
+        profile="acme-fit",
+    )
+    summary = summarize_feedback(runs, profile="acme-fit", min_count=2)
+    stored = write_proposals(summary, private_dir=private, profile="acme-fit")
+    proposal_id = stored[0].proposal_id
+
+    with pytest.raises(ValueError, match="confirm"):
+        apply_proposal(
+            proposal_id,
+            private_dir=private,
+            repo_root=tmp_path / "repo",
+            confirm=False,
+        )
+    assert brand.read_text(encoding="utf-8") == before
+
+    result = apply_proposal(
+        proposal_id,
+        private_dir=private,
+        repo_root=tmp_path / "repo",
+        confirm=True,
+    )
+    assert result.status == "applied"
+    after = brand.read_text(encoding="utf-8")
+    assert after != before
+    assert stored[0].suggested_addition in after
+    assert result.backup_path is not None
+    assert Path(result.backup_path).is_file()
+    assert Path(result.backup_path).read_text(encoding="utf-8") == before
+    # Proposal record marked applied
+    from src.feedback import load_stored_proposal
+
+    reloaded = load_stored_proposal(private, proposal_id)
+    assert reloaded.status == "applied"
+
+
+def test_apply_refuses_sample_profile_and_tier0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.feedback import apply_proposal, write_proposals
+    from src.schemas import RuleProposal, StoredProposal
+
+    private = _private_brand_profile(tmp_path)
+    proposals_dir = private / "feedback-proposals"
+    proposals_dir.mkdir(parents=True)
+
+    sample_prop = StoredProposal(
+        proposal_id="2026-sample-voice",
+        created_at=WHEN,
+        status="pending",
+        profile="sample",
+        failure_tag="voice_fidelity",
+        occurrences=2,
+        target="brand.md",
+        suggested_addition="never mutate sample",
+        sample_rationales=["x"],
+        sample_run_ids=["r1"],
+    )
+    (proposals_dir / f"{sample_prop.proposal_id}.json").write_text(
+        sample_prop.model_dump_json(), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="sample"):
+        apply_proposal(
+            sample_prop.proposal_id,
+            private_dir=private,
+            repo_root=REPO,
+            confirm=True,
+        )
+
+    tier0 = StoredProposal(
+        proposal_id="2026-tier0-word",
+        created_at=WHEN,
+        status="pending",
+        profile="acme-fit",
+        failure_tag="word_band",
+        occurrences=2,
+        target="tier0",
+        suggested_addition="edit gate_deterministic.py manually",
+        sample_rationales=["x"],
+        sample_run_ids=["r1"],
+    )
+    (proposals_dir / f"{tier0.proposal_id}.json").write_text(
+        tier0.model_dump_json(), encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="tier0"):
+        apply_proposal(
+            tier0.proposal_id,
+            private_dir=private,
+            repo_root=REPO,
+            confirm=True,
+        )
+
+
+def test_cli_feedback_write_and_apply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    private = _private_brand_profile(tmp_path)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    shutil.copy(REPO / "config.yaml", repo / "config.yaml")
+    _seed_feedback(
+        runs,
+        "c1",
+        verdict="rejected",
+        rationale="off voice",
+        failure_tags=["voice_fidelity"],
+        profile="acme-fit",
+    )
+    _seed_feedback(
+        runs,
+        "c2",
+        verdict="rejected",
+        rationale="off again",
+        failure_tags=["voice_fidelity"],
+        profile="acme-fit",
+    )
+    monkeypatch.setattr("src.cli._repo_root", lambda: repo)
+    monkeypatch.setenv("AGENCY_PRIVATE_DIR", str(private))
+
+    runner = CliRunner()
+    written = runner.invoke(
+        app,
+        [
+            "feedback",
+            "summary",
+            "--runs-dir",
+            str(runs),
+            "--profile",
+            "acme-fit",
+            "--min-count",
+            "2",
+            "--write-proposals",
+        ],
+    )
+    out = (written.stdout or "") + (written.stderr or "")
+    assert written.exit_code == 0, out
+    assert "wrote" in out.lower() or "proposal" in out.lower()
+    props = list((private / "feedback-proposals").glob("*.json"))
+    assert len(props) == 1
+    proposal_id = props[0].stem
+
+    brand = private / "profiles" / "acme-fit" / "rules" / "brand.md"
+    before = brand.read_text(encoding="utf-8")
+    applied = runner.invoke(
+        app,
+        ["feedback", "apply", proposal_id, "--yes"],
+    )
+    blob = (applied.stdout or "") + (applied.stderr or "")
+    assert applied.exit_code == 0, blob
+    assert brand.read_text(encoding="utf-8") != before

@@ -257,6 +257,29 @@ class RuleProposal(BaseModel):
     sample_run_ids: list[str]
 
 
+class StoredProposal(BaseModel):
+    proposal_id: str
+    created_at: datetime
+    status: Literal["pending", "applied", "skipped"]
+    profile: str
+    failure_tag: str
+    occurrences: int
+    target: Literal["brand.md", "gatekeeper.md", "tier0"]
+    suggested_addition: str
+    sample_rationales: list[str]
+    sample_run_ids: list[str]
+    applied_at: datetime | None = None
+    backup_path: str | None = None
+
+
+class ApplyResult(BaseModel):
+    proposal_id: str
+    status: Literal["applied", "skipped"]
+    target_path: str | None = None
+    backup_path: str | None = None
+    unified_diff: str = ""
+
+
 class FeedbackSummary(BaseModel):
     profile_filter: str | None = None
     runs_scanned: int

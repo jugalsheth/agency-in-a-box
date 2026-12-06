@@ -381,10 +381,15 @@ def test_replay_from_gate_regates_without_recurating(tmp_path: Path) -> None:
 
 
 def test_cli_run_resume_and_replay_from_options_exist() -> None:
+    import re
+
     runner = CliRunner()
-    result = runner.invoke(app, ["run", "--help"])
+    # Wide COLUMNS + strip ANSI: Rich otherwise styles "--flag" as "-\x1b...-flag".
+    result = runner.invoke(
+        app, ["run", "--help"], env={"COLUMNS": "120", "TERM": "dumb"}
+    )
     assert result.exit_code == 0
-    help_text = result.stdout
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout or "")
     assert "--brief" in help_text
     assert "--resume" in help_text
     assert "--replay-from" in help_text

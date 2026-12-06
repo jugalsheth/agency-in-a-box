@@ -235,12 +235,18 @@ def test_inspect_folds_full_judge_rationale(tmp_path: Path, monkeypatch) -> None
 
     monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
 
+    import re
+
     runner = CliRunner()
-    result = runner.invoke(app, ["inspect", run_id])
+    result = runner.invoke(
+        app, ["inspect", run_id], env={"COLUMNS": "200", "TERM": "dumb"}
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
-    out = result.stdout
-    # Rich fold wraps across rows. Assert phrases from both halves of `long`
-    # so we prove the old rationale[:80] truncation is gone.
+    # Collapse Rich wrap/ANSI so mid-line folds still match phrases.
+    out = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout or "")
+    out = re.sub(r"\s+", " ", out)
+    # Assert phrases from both halves of `long` so we prove rationale[:80]
+    # truncation is gone.
     assert "garage kettlebell" in out
     assert "anecdote that is not in" in out
     assert "allowed_moment_ids" in out

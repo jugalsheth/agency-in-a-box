@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useState } from "react";
 import { ComposeRitual } from "@/components/ComposeRitual";
 import { InsightsSheet } from "@/components/InsightsSheet";
 import { JourneyRail } from "@/components/JourneyRail";
@@ -47,13 +47,14 @@ export default function Home() {
 
   useEffect(() => {
     // One-time client-only hydration; SSR renders defaults to avoid mismatch.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     const loaded = loadPrefs();
-    setPrefs(loaded);
-    setHydrated(true);
-    if (!loaded.onboardingDismissed) {
-      setOnboardingOpen(true);
-    }
+    startTransition(() => {
+      setPrefs(loaded);
+      setHydrated(true);
+      if (!loaded.onboardingDismissed) {
+        setOnboardingOpen(true);
+      }
+    });
   }, []);
 
   useEffect(() => {

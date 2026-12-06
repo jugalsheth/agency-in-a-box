@@ -29,6 +29,6 @@ uv run agency profile init \
 - **Private profiles:** `$AGENCY_PRIVATE_DIR/profiles/<slug>/` only; never commit brand files here
 - **Vendor models:** only edit `config.yaml`
 
-Deeper invariants and slice history: [BUILD.md](BUILD.md). Studio details: [web/README.md](web/README.md).
+Deeper invariants and slice history: [BUILD.md](BUILD.md). Studio details: [web/README.md](web/README.md). How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Do not expose the API publicly without auth. Approve in the UI is not social publishing.
