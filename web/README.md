@@ -1,6 +1,6 @@
 # Agency Studio (optional)
 
-Local immersive writing UI over the FastAPI wrapper (`api.main:app`). It does **not** replace the CLI.
+Local immersive writing UI over the FastAPI wrapper (`api.main:app`). It does **not** replace the CLI. Studio ships as source in this monorepo (`web/`); it is not published to npm — see [What you get](../README.md#what-you-get) in the root README.
 
 ## Requirements
 
