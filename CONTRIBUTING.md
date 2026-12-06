@@ -48,6 +48,7 @@ cd web && npm run lint && npm run typecheck
 - No social publish / post / auth to external publishing APIs (`Approve ≠ Authorize`).
 - `litellm` only in `src/llm.py`; model vendor strings only in `config.yaml`.
 - Never mix `tools` and `response_format` in one LLM call.
+- Feedback proposals (`agency feedback summary --write-proposals`) write under `$AGENCY_PRIVATE_DIR/feedback-proposals/` only; `agency feedback apply <id> --yes` mutates private brand/gatekeeper with a backup — never sample/`examples/`, never auto-apply.
 - See [BUILD.md](BUILD.md) for full invariants; [README.md](README.md) is the 3-step front door; Studio notes in [web/README.md](web/README.md).
 
 ## Pull requests

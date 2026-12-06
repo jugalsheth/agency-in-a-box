@@ -15,12 +15,12 @@ from rich.text import Text
 
 from src.config import ProfileName, load_config
 from src.derivatives import check_claim_fidelity, generate_derivatives
-from src.feedback import summarize_feedback
+from src.feedback import apply_proposal, summarize_feedback, write_proposals
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
 from src.persist import atomic_write_text
-from src.profile_init import ProfileSpec, scaffold_profile
+from src.profile_init import ProfileSpec, resolve_private_base, scaffold_profile
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
 from src.schemas import FeedbackSummary, MemoryLookupResult, MomentItem, RunState, TopicEntry
@@ -484,8 +484,14 @@ def feedback_summary_cmd(
         "--min-count",
         help="Minimum tag occurrences before emitting a RuleProposal",
     ),
+    write_proposals_flag: bool = typer.Option(
+        False,
+        "--write-proposals",
+        help="Persist versioned proposals under AGENCY_PRIVATE_DIR/feedback-proposals/",
+    ),
 ) -> None:
     """Aggregate human_feedback.json and propose non-destructive rule patches."""
+    load_dotenv()
     root = _repo_root()
     target_runs = runs_dir if runs_dir is not None else root / "runs"
     summary = summarize_feedback(
@@ -507,6 +513,63 @@ def feedback_summary_cmd(
     console.print(_verdict_table(summary))
     console.print(_failure_tag_table(summary))
     console.print(_proposals_table(summary))
+    if write_proposals_flag:
+        if not profile or profile == "sample":
+            console.print(
+                "[red]--write-proposals requires --profile <private-slug>[/red]"
+            )
+            raise typer.Exit(code=1)
+        try:
+            private = resolve_private_base(repo_root=root)
+            stored = write_proposals(summary, private_dir=private, profile=profile)
+        except (ValueError, OSError) as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=1) from exc
+        console.print(
+            f"[green]wrote {len(stored)} proposal(s) "
+            f"under {private / 'feedback-proposals'}[/green]"
+        )
+        for item in stored:
+            console.print(f"  {item.proposal_id} → {item.target}")
+
+
+@feedback_app.command("apply")
+def feedback_apply_cmd(
+    proposal_id: str = typer.Argument(..., help="Proposal id from feedback-proposals/"),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        "-y",
+        help="Apply without interactive confirm (still requires this flag)",
+    ),
+) -> None:
+    """Apply a stored proposal to private brand/gatekeeper with backup + confirm."""
+    load_dotenv()
+    root = _repo_root()
+    try:
+        private = resolve_private_base(repo_root=root)
+        if not yes:
+            console.print(
+                "[yellow]Refusing without --yes. "
+                "Review the proposal JSON, then re-run with --yes.[/yellow]"
+            )
+            raise typer.Exit(code=1)
+        result = apply_proposal(
+            proposal_id,
+            private_dir=private,
+            repo_root=root,
+            confirm=True,
+        )
+    except (ValueError, OSError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]applied {result.proposal_id}[/green]")
+    if result.target_path:
+        console.print(f"target={result.target_path}")
+    if result.backup_path:
+        console.print(f"backup={result.backup_path}")
+    if result.unified_diff.strip():
+        console.print(Panel(result.unified_diff, title="diff"))
 
 
 @profile_app.command("init")

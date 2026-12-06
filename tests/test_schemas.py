@@ -8,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 from pydantic.fields import FieldInfo
 
 from src.schemas import (
+    ApplyResult,
     ApprovalManifest,
     BudgetState,
     ContentBrief,
@@ -22,6 +23,7 @@ from src.schemas import (
     RuleProposal,
     RunState,
     SourceItem,
+    StoredProposal,
     TagCount,
     Tier0Result,
     Tier0Violation,
@@ -263,6 +265,8 @@ def test_structured_output_schemas_are_strict_mode_safe() -> None:
         RationalePhrase,
         DiffSample,
         RuleProposal,
+        StoredProposal,
+        ApplyResult,
         FeedbackSummary,
     ):
         assert issubclass(model, BaseModel)
