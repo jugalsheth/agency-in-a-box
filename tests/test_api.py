@@ -65,7 +65,22 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Env]:
     shutil.copy(REPO / "config.yaml", e.config)
     e.runs.mkdir()
     private = tmp_path / "private-agency"
-    (private / "profiles" / "acme").mkdir(parents=True)
+    acme = private / "profiles" / "acme"
+    acme.mkdir(parents=True)
+    # Complete private profile (required files) vs empty shell.
+    for rel in (
+        "rules/brand.md",
+        "rules/gatekeeper.md",
+        "rules/formats/walking_reel.md",
+        "state/moments.json",
+        "state/topics.json",
+        "state/hooks.json",
+        "profile.yaml",
+    ):
+        path = acme / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("ok\n", encoding="utf-8")
+    (private / "profiles" / "empty-shell").mkdir(parents=True)
     monkeypatch.setenv("AGENCY_PRIVATE_DIR", str(private))
     monkeypatch.setattr("api.main.current_rule_commit_sha", lambda _root: SHA)
     app.dependency_overrides[get_repo_root] = lambda: e.root
@@ -155,6 +170,16 @@ def test_get_config(client: TestClient) -> None:
     assert body["budgets"]["max_rounds"] == 3
     assert "sample" in body["profiles"]
     assert "acme" in body["profiles"]
+    assert "empty-shell" not in body["profiles"]
+
+
+def test_list_profiles_skips_incomplete_private_dirs(client: TestClient) -> None:
+    resp = client.get("/config", params={"profile": "sample"})
+    assert resp.status_code == 200
+    profiles = resp.json()["profiles"]
+    assert profiles[0] == "sample"
+    assert "acme" in profiles
+    assert "empty-shell" not in profiles
 
 
 def test_patch_roles_ok(client: TestClient, env: Env) -> None:

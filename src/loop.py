@@ -12,6 +12,7 @@ from src.gate_deterministic import run_tier0
 from src.gate_judge import run_tier1, run_tier2
 from src.llm import ModelResponse
 from src.memory import MemoryStore
+from src.persist import atomic_write_text
 from src.schemas import (
     ContentBrief,
     DraftAttempt,
@@ -330,9 +331,8 @@ class AgencyLoop:
         return self._runs_dir / run_id
 
     def _save(self, state: RunState) -> None:
-        path = self._run_dir(state.run_id)
-        path.mkdir(parents=True, exist_ok=True)
-        (path / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
+        path = self._run_dir(state.run_id) / "state.json"
+        atomic_write_text(path, state.model_dump_json())
 
     def _load(self, run_id: str) -> RunState:
         path = self._run_dir(run_id) / "state.json"

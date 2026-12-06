@@ -243,6 +243,11 @@ def _default_moments(spec: ProfileSpec) -> list[dict[str, object]]:
     ]
 
 
+def is_complete_profile(dest: Path) -> bool:
+    """True when dest has every required scaffold file (same check as scaffold)."""
+    return all((dest / rel).is_file() for rel in _REQUIRED_RELATIVE)
+
+
 def _assert_required(dest: Path) -> None:
     missing = [rel for rel in _REQUIRED_RELATIVE if not (dest / rel).is_file()]
     if missing:
@@ -342,7 +347,9 @@ def _list_existing_profiles(
     extra = sorted(
         p.name
         for p in base.iterdir()
-        if p.is_dir() and _SAFE_SLUG_RE.fullmatch(p.name)
+        if p.is_dir()
+        and _SAFE_SLUG_RE.fullmatch(p.name)
+        and is_complete_profile(p)
     )
     return names + extra
 

@@ -5,6 +5,7 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 
+from src.persist import atomic_write_text
 from src.schemas import ApprovalManifest
 
 _QUOTES = {
@@ -64,10 +65,8 @@ def write_approval_manifest(
         approved_at=approved_at,
         approved_text=canonical,
     )
-    run_dir = runs_dir / run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
-    path = run_dir / "approval_manifest.json"
-    path.write_text(manifest.model_dump_json(), encoding="utf-8")
+    path = runs_dir / run_id / "approval_manifest.json"
+    atomic_write_text(path, manifest.model_dump_json())
     return manifest
 
 

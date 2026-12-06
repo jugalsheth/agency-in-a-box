@@ -153,11 +153,18 @@ def test_claim_fidelity_rejects_dropped_source_claim() -> None:
     assert "20" in result.missing_claims
 
 
-def _state(tmp_path: Path, run_id: str, *, status: str, draft: str) -> None:
+def _state(
+    tmp_path: Path,
+    run_id: str,
+    *,
+    status: str,
+    draft: str,
+    profile: str = "sample",
+) -> None:
     now = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
     state = RunState(
         run_id=run_id,
-        profile="sample",
+        profile=profile,
         status=status,  # type: ignore[arg-type]
         created_at=now,
         updated_at=now,
@@ -168,6 +175,36 @@ def _state(tmp_path: Path, run_id: str, *, status: str, draft: str) -> None:
     run_dir = tmp_path / "runs" / run_id
     run_dir.mkdir(parents=True)
     (run_dir / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
+
+
+def test_derive_client_loads_run_profile_not_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.cli import _derive_client
+    from src.config import load_config
+
+    shutil.copy(REPO_ROOT / "config.yaml", tmp_path / "config.yaml")
+    _state(
+        tmp_path,
+        "run_brand",
+        status="APPROVED",
+        draft="Walk at an easy pace.",
+        profile="acme-fit",
+    )
+    seen: dict[str, str] = {}
+
+    def fake_load_config(*, profile: str, repo_root: Path, **kwargs: object):
+        seen["profile"] = profile
+        return load_config(profile="sample", repo_root=REPO_ROOT)
+
+    class FakeClient:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+    monkeypatch.setattr("src.cli.load_config", fake_load_config)
+    monkeypatch.setattr("src.cli.ModelClient", FakeClient)
+    _derive_client(tmp_path, "run_brand")
+    assert seen["profile"] == "acme-fit"
 
 
 def test_cli_derive_requires_approval_and_exits_nonzero_on_bad_claim(

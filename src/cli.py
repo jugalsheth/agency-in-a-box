@@ -19,6 +19,7 @@ from src.feedback import summarize_feedback
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.persist import atomic_write_text
 from src.profile_init import ProfileSpec, scaffold_profile
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
@@ -326,7 +327,7 @@ def derive_cmd(run_id: str) -> None:
     fidelity = check_claim_fidelity(state.final_draft or "", pack)
     payload = {"pack": pack.model_dump(), "fidelity": fidelity.model_dump()}
     out = root / "runs" / run_id / "derivatives.json"
-    out.write_text(json.dumps(payload), encoding="utf-8")
+    atomic_write_text(out, json.dumps(payload))
     if fidelity.passed:
         console.print(f"derivatives={out}")
         return
@@ -348,7 +349,8 @@ def _approved_state(root: Path, run_id: str) -> RunState:
 
 def _derive_client(root: Path, run_id: str) -> ModelClient:
     load_dotenv()
-    cfg = load_config(profile="sample", repo_root=root)
+    state = _approved_state(root, run_id)
+    cfg = load_config(profile=state.profile, repo_root=root)
     ledger = TraceLedger(root / "runs" / run_id / "trace.jsonl")
     return ModelClient(cfg, run_id=run_id, ledger=ledger)
 

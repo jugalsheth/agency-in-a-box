@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from src.memory import MemoryStore
+from src.persist import atomic_write_text
 from src.publish_check import canonicalize, write_approval_manifest
 from src.schemas import HumanFeedback, RunState
 
@@ -223,4 +224,4 @@ def _persist_decision(
 
 
 def _write_model(path: Path, model: HumanFeedback | RunState) -> None:
-    path.write_text(model.model_dump_json(), encoding="utf-8")
+    atomic_write_text(path, model.model_dump_json())

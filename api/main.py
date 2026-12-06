@@ -33,10 +33,12 @@ from src.config import AppConfig, load_config, save_role_overrides
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.persist import atomic_write_text
 from src.profile_init import (
     OnboardingSpecResponse,
     ProfileSpec,
     build_onboarding_spec,
+    is_complete_profile,
     scaffold_profile,
 )
 from src.publish_check import current_rule_commit_sha
@@ -90,9 +92,8 @@ def _read_state(path: Path) -> RunState | None:
 
 
 def _write_state(runs_dir: Path, state: RunState) -> None:
-    run_dir = runs_dir / state.run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
+    path = runs_dir / state.run_id / "state.json"
+    atomic_write_text(path, state.model_dump_json())
 
 
 def _config_or_400(
@@ -116,7 +117,9 @@ def _list_profiles() -> list[str]:
     names = [
         p.name
         for p in base.iterdir()
-        if p.is_dir() and _SAFE_ID_RE.fullmatch(p.name)
+        if p.is_dir()
+        and _SAFE_ID_RE.fullmatch(p.name)
+        and is_complete_profile(p)
     ]
     return profiles + sorted(names)
 
