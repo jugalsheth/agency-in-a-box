@@ -1,0 +1,331 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { ComposeRitual } from "@/components/ComposeRitual";
+import { InsightsSheet } from "@/components/InsightsSheet";
+import { JourneyRail } from "@/components/JourneyRail";
+import { ManuscriptPage } from "@/components/ManuscriptPage";
+import { MemoryGallery } from "@/components/MemoryGallery";
+import { PastPiecesRail } from "@/components/PastPiecesRail";
+import { RemovePieceConfirm } from "@/components/RemovePieceConfirm";
+import { ReviewActions } from "@/components/ReviewActions";
+import { SettingsSheet } from "@/components/SettingsSheet";
+import { StudioChrome } from "@/components/StudioChrome";
+import { ApiError, createRun, deleteRun, getMemory, listRuns } from "@/lib/api";
+import { useHealth, useRunPolling, useToast } from "@/lib/hooks";
+import { plainFailureReason, studioPhase } from "@/lib/journey";
+import { DEFAULT_PREFS, loadPrefs, savePrefs } from "@/lib/storage";
+import type { CockpitPrefs } from "@/lib/storage";
+import { isInFlight } from "@/lib/types";
+import type { MomentOut, RunSummary } from "@/lib/types";
+
+const PERSIST_DEBOUNCE_MS = 300;
+
+export default function Home() {
+  const [prefs, setPrefs] = useState<CockpitPrefs>(DEFAULT_PREFS);
+  const [hydrated, setHydrated] = useState(false);
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+  const [composing, setComposing] = useState(true);
+  const [brief, setBrief] = useState("");
+  const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const [runs, setRuns] = useState<RunSummary[]>([]);
+  const [listError, setListError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [insightsOpen, setInsightsOpen] = useState(false);
+  const [moments, setMoments] = useState<MomentOut[]>([]);
+  const [pendingRemove, setPendingRemove] = useState<RunSummary | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+
+  const health = useHealth();
+  const { message: toast, notify } = useToast();
+  const { detail, error: pollError, refresh } = useRunPolling(selectedRunId);
+
+  useEffect(() => {
+    // One-time client-only hydration; SSR renders defaults to avoid mismatch.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPrefs(loadPrefs());
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const id = setTimeout(() => savePrefs(prefs), PERSIST_DEBOUNCE_MS);
+    return () => clearTimeout(id);
+  }, [prefs, hydrated]);
+
+  const updatePrefs = useCallback((patch: Partial<CockpitPrefs>) => {
+    setPrefs((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const unreachable = health === "bad";
+  const listVersion = detail
+    ? `${detail.state.run_id}:${detail.state.status}:${detail.state.updated_at}`
+    : "";
+
+  useEffect(() => {
+    let cancelled = false;
+    listRuns()
+      .then((rows) => {
+        if (cancelled) return;
+        setRuns(rows);
+        setListError(null);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setListError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [listVersion, reloadTick, unreachable]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMemory(prefs.profile, prefs.as_of)
+      .then((mem) => {
+        if (!cancelled) setMoments(mem.moments.filter((m) => m.status === "AVAILABLE"));
+      })
+      .catch(() => {
+        if (!cancelled) setMoments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefs.profile, prefs.as_of, listVersion, reloadTick]);
+
+  const phase = studioPhase(detail?.state.status, detail?.state.attempts ?? []);
+  const showCompose = composing || !selectedRunId;
+  const canRemoveSelected =
+    detail !== null && !isInFlight(detail.state.status) && !unreachable;
+
+  const launch = async (): Promise<void> => {
+    const prompt = brief.trim();
+    if (!prompt) return;
+    setLaunching(true);
+    setLaunchError(null);
+    try {
+      const res = await createRun({
+        prompt,
+        profile: prefs.profile,
+        force: prefs.force,
+        as_of: prefs.as_of,
+      });
+      setSelectedRunId(res.run_id);
+      setComposing(false);
+      setBrief("");
+      setReloadTick((n) => n + 1);
+      notify("Writing started");
+    } catch (err) {
+      setLaunchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLaunching(false);
+    }
+  };
+
+  const selectRun = (runId: string): void => {
+    setSelectedRunId(runId);
+    setComposing(false);
+    updatePrefs({ activeTab: "studio" });
+  };
+
+  const newPiece = (): void => {
+    setComposing(true);
+    setSelectedRunId(null);
+    updatePrefs({ activeTab: "studio" });
+  };
+
+  const requestRemove = (run: RunSummary): void => {
+    if (isInFlight(run.status)) {
+      notify("Still writing — wait, then remove");
+      return;
+    }
+    setRemoveError(null);
+    setPendingRemove(run);
+  };
+
+  const confirmRemove = async (): Promise<void> => {
+    if (!pendingRemove) return;
+    setRemoving(true);
+    setRemoveError(null);
+    const runId = pendingRemove.run_id;
+    try {
+      await deleteRun(runId);
+      setPendingRemove(null);
+      if (selectedRunId === runId) {
+        setSelectedRunId(null);
+        setComposing(true);
+      }
+      setReloadTick((n) => n + 1);
+      notify("Piece removed");
+    } catch (err) {
+      const message =
+        err instanceof ApiError && err.status === 409
+          ? "Still writing — wait, then remove"
+          : err instanceof Error
+            ? err.message
+            : String(err);
+      setRemoveError(message);
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  if (!hydrated) {
+    return (
+      <main style={{ padding: "var(--space-6)", color: "var(--color-ink-muted)" }}>
+        Opening the studio…
+      </main>
+    );
+  }
+
+  return (
+    <div className="studio-shell">
+      <StudioChrome
+        prefs={prefs}
+        health={health}
+        onPrefsChange={updatePrefs}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenInsights={() => setInsightsOpen(true)}
+        insightsEnabled={Boolean(detail)}
+      />
+
+      {prefs.activeTab === "memory" ? (
+        <MemoryGallery profile={prefs.profile} asOf={prefs.as_of} unreachable={unreachable} />
+      ) : (
+        <div className="studio-stage">
+          <PastPiecesRail
+            runs={runs}
+            selectedRunId={selectedRunId}
+            onSelect={selectRun}
+            onNewPiece={newPiece}
+            onRequestRemove={requestRemove}
+          />
+          <main className="stage-main">
+            {listError ? <div className="soft-banner fail">{listError}</div> : null}
+            {pollError && !showCompose ? (
+              <div className="soft-banner fail">{pollError}</div>
+            ) : null}
+            {unreachable ? (
+              <div className="soft-banner fail">Studio is offline — check that the API is running.</div>
+            ) : null}
+
+            {!showCompose ? <JourneyRail phase={phase} /> : null}
+
+            {showCompose ? (
+              <ComposeRitual
+                brief={brief}
+                launching={launching}
+                unreachable={unreachable}
+                error={launchError}
+                onBriefChange={setBrief}
+                onLaunch={launch}
+              />
+            ) : detail ? (
+              <>
+                {phase === "rethink" ? (
+                  <div className="soft-banner fail">
+                    {plainFailureReason(detail.state.termination_reason)}
+                  </div>
+                ) : null}
+                <ManuscriptPage detail={detail} phase={phase} moments={moments} />
+                <ReviewActions
+                  detail={detail}
+                  unreachable={unreachable}
+                  onReviewed={refresh}
+                  onNotify={notify}
+                />
+                <div
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    gap: 8,
+                    justifyContent: "center",
+                    marginTop: 8,
+                  }}
+                >
+                  {phase === "ready" ||
+                  phase === "kept" ||
+                  phase === "passed" ||
+                  phase === "rethink" ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setInsightsOpen(true)}
+                    >
+                      Peek at Insights
+                    </button>
+                  ) : null}
+                  {canRemoveSelected ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        requestRemove({
+                          run_id: detail.state.run_id,
+                          status: detail.state.status,
+                          profile: detail.state.profile,
+                          created_at: detail.state.created_at,
+                          updated_at: detail.state.updated_at,
+                          raw_prompt: detail.state.raw_prompt,
+                          termination_reason: detail.state.termination_reason,
+                        })
+                      }
+                    >
+                      Remove piece
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <div className="manuscript-wrap">
+                <article className="manuscript-page">
+                  <div className="manuscript-skeleton" aria-hidden>
+                    <div className="skeleton-line" style={{ width: "40%" }} />
+                    <div className="skeleton-line" style={{ width: "92%" }} />
+                    <div className="skeleton-line" style={{ width: "86%" }} />
+                    <div className="skeleton-line" style={{ width: "70%" }} />
+                  </div>
+                </article>
+              </div>
+            )}
+          </main>
+        </div>
+      )}
+
+      <SettingsSheet
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        prefs={prefs}
+        health={health}
+        onPrefsChange={updatePrefs}
+        onNotify={notify}
+      />
+      <InsightsSheet
+        open={insightsOpen}
+        onClose={() => setInsightsOpen(false)}
+        detail={detail}
+        onNotify={notify}
+      />
+      <RemovePieceConfirm
+        open={pendingRemove !== null}
+        prompt={pendingRemove?.raw_prompt ?? ""}
+        busy={removing}
+        error={removeError}
+        onClose={() => {
+          if (removing) return;
+          setPendingRemove(null);
+          setRemoveError(null);
+        }}
+        onConfirm={confirmRemove}
+      />
+
+      {toast ? (
+        <div className="toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -191,6 +191,16 @@ def test_gate_summary_and_run_state_machine() -> None:
     )
     assert dup.status == "FAILED_DUPLICATE_TOPIC"
 
+    internal = RunState(
+        run_id="run_internal",
+        profile="sample",
+        status="FAILED_INTERNAL",
+        created_at=now,
+        updated_at=now,
+        raw_prompt="brief",
+    )
+    assert internal.status == "FAILED_INTERNAL"
+
     with pytest.raises(ValidationError):
         RunState(
             run_id="run_1",

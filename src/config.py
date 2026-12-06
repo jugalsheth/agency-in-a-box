@@ -101,6 +101,46 @@ def _assert_cross_family(roles: dict[str, RoleConfig], *, allow_same_family: boo
         )
 
 
+_PATCHABLE_ROLE_KEYS = ("model", "reasoning_effort")
+
+
+def _apply_role_updates(
+    roles_raw: dict[str, object],
+    updates: Mapping[str, Mapping[str, str]],
+) -> None:
+    for role_name, patch in updates.items():
+        role_cfg = roles_raw.get(role_name)
+        if not isinstance(role_cfg, dict):
+            raise ValueError(f"unknown role '{role_name}' in config")
+        for key in _PATCHABLE_ROLE_KEYS:
+            if key in patch:
+                role_cfg[key] = patch[key]
+
+
+def save_role_overrides(
+    config_path: Path,
+    updates: Mapping[str, Mapping[str, str]],
+    *,
+    allow_same_family: bool = False,
+) -> None:
+    """Patch role `model` / `reasoning_effort` in config YAML; write only if valid."""
+    raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"config at {config_path} must be a mapping")
+    roles_raw = raw.get("roles")
+    if not isinstance(roles_raw, dict):
+        raise ValueError("config.yaml roles must be a mapping")
+
+    _apply_role_updates(roles_raw, updates)
+    roles = {name: RoleConfig.model_validate(cfg) for name, cfg in roles_raw.items()}
+    _assert_cross_family(roles, allow_same_family=allow_same_family)
+
+    config_path.write_text(
+        yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
+        encoding="utf-8",
+    )
+
+
 def load_config(
     *,
     profile: ProfileName = "sample",

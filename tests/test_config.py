@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.config import load_config
+from src.config import load_config, save_role_overrides
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -202,3 +202,83 @@ def test_named_profile_rejects_private_dir_inside_repo() -> None:
             repo_root=REPO_ROOT,
             environ={"AGENCY_PRIVATE_DIR": str(inside)},
         )
+
+
+def _copy_repo_config(tmp_path: Path) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text((REPO_ROOT / "config.yaml").read_text(encoding="utf-8"), encoding="utf-8")
+    return path
+
+
+def test_save_role_overrides_patches_model_and_effort(tmp_path: Path) -> None:
+    path = _copy_repo_config(tmp_path)
+    before = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    other_effort = "high" if before.roles["drafter"].reasoning_effort != "high" else "low"
+
+    save_role_overrides(
+        path,
+        {
+            "drafter": {"reasoning_effort": other_effort},
+            "gate_judge": {"model": "other-family/judge-model"},
+        },
+    )
+
+    after = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    assert after.roles["drafter"].reasoning_effort == other_effort
+    assert after.roles["gate_judge"].model == "other-family/judge-model"
+    assert after.roles["drafter"].model == before.roles["drafter"].model
+    assert after.roles["gate_judge"].max_tokens == before.roles["gate_judge"].max_tokens
+    assert after.budgets == before.budgets
+
+
+def test_save_role_overrides_ignores_non_patchable_keys(tmp_path: Path) -> None:
+    path = _copy_repo_config(tmp_path)
+    before = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+
+    save_role_overrides(path, {"drafter": {"max_tokens": "1", "temperature": "9"}})
+
+    after = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    assert after.roles["drafter"] == before.roles["drafter"]
+
+
+def test_save_role_overrides_same_family_rejected_leaves_file_unchanged(
+    tmp_path: Path,
+) -> None:
+    path = _copy_repo_config(tmp_path)
+    cfg = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    drafter_family = cfg.roles["drafter"].model.split("/", 1)[0]
+    original = path.read_bytes()
+
+    with pytest.raises(ValueError, match="family"):
+        save_role_overrides(path, {"gate_judge": {"model": f"{drafter_family}/clash"}})
+
+    assert path.read_bytes() == original
+
+
+def test_save_role_overrides_allow_same_family_writes(tmp_path: Path) -> None:
+    path = _copy_repo_config(tmp_path)
+    cfg = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    drafter_family = cfg.roles["drafter"].model.split("/", 1)[0]
+    same = f"{drafter_family}/clash"
+
+    save_role_overrides(path, {"gate_judge": {"model": same}}, allow_same_family=True)
+
+    after = load_config(
+        profile="sample", repo_root=REPO_ROOT, config_path=path, allow_same_family=True
+    )
+    assert after.roles["gate_judge"].model == same
+
+
+def test_save_role_overrides_invalid_effort_or_unknown_role_leaves_file_unchanged(
+    tmp_path: Path,
+) -> None:
+    path = _copy_repo_config(tmp_path)
+    original = path.read_bytes()
+
+    with pytest.raises(ValueError):
+        save_role_overrides(path, {"drafter": {"reasoning_effort": "extreme"}})
+    assert path.read_bytes() == original
+
+    with pytest.raises(ValueError, match="nope"):
+        save_role_overrides(path, {"nope": {"model": "x/y"}})
+    assert path.read_bytes() == original

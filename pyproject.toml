@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115.0",
     "httpx>=0.29.0",
     "litellm>=1.112.2",
     "pydantic>=2.14.4",
@@ -15,6 +16,7 @@ dependencies = [
     "pyyaml>=6.0.4",
     "rich>=15.0.0",
     "typer>=0.29.3",
+    "uvicorn[standard]>=0.32.0",
 ]
 
 [project.scripts]

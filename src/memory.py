@@ -259,6 +259,21 @@ class MemoryStore:
             [t.model_dump() for t in topics],
         )
 
+    def remove_topics_for_run(self, run_id: str) -> int:
+        """Drop covered-topic rows tied to ``run_id``. Returns count removed."""
+        if not self._topics_path.is_file():
+            return 0
+        topics = self._load_topics()
+        kept = [t for t in topics if t.run_id != run_id]
+        removed = len(topics) - len(kept)
+        if removed == 0:
+            return 0
+        _atomic_write_json(
+            self._topics_path,
+            [t.model_dump() for t in kept],
+        )
+        return removed
+
     def _load_moments(self) -> list[MomentItem]:
         raw = json.loads(self._moments_path.read_text(encoding="utf-8"))
         return [MomentItem.model_validate(item) for item in raw]
