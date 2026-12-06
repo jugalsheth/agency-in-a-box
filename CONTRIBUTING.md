@@ -1,0 +1,57 @@
+# Contributing
+
+Agency-in-a-box is a provider-agnostic, human-gated content harness. Keep changes small, test-driven, and free of private brand data.
+
+## Setup
+
+**Harness (required)**
+
+```bash
+uv sync
+cp .env.example .env   # add keys locally; never commit .env
+uv run pytest
+```
+
+**Studio (optional UI)** — Node 22 (see `web/.nvmrc`):
+
+```bash
+uv run uvicorn api.main:app --reload --port 8000   # terminal A
+cd web && npm ci && npm run dev                    # terminal B → http://localhost:3000
+```
+
+CORS allows `http://localhost:3000` only. Do not expose the API without auth.
+
+## TDD
+
+1. Write a failing test under `tests/` (`uv run pytest` must fail for the right reason).
+2. Implement the minimal fix.
+3. Keep the suite green (`uv run pytest`).
+
+Unit tests must stay **offline**: mock `ModelClient`, use cached fixtures under `evals/fixtures/`. Never hit live LLMs or live URLs in `tests/`.
+
+Live evals (`uv run python evals/run_evals.py --live`) are optional, cost money, and **must not** run in CI.
+
+Studio checks:
+
+```bash
+cd web && npm run lint && npm run typecheck
+```
+
+## Private data isolation
+
+- Public sample data only: `examples/sample-creator/`.
+- Real brands live under `$AGENCY_PRIVATE_DIR/profiles/<slug>/` **outside** this repo.
+- Never commit `.env`, `runs/`, private profiles, API keys, or personal brand/rules files.
+
+## Hard product rules
+
+- No social publish / post / auth to external publishing APIs (`Approve ≠ Authorize`).
+- `litellm` only in `src/llm.py`; model vendor strings only in `config.yaml`.
+- Never mix `tools` and `response_format` in one LLM call.
+- See [BUILD.md](BUILD.md) for full invariants; [README.md](README.md) is the 3-step front door; Studio notes in [web/README.md](web/README.md).
+
+## Pull requests
+
+- Include tests for behavior changes.
+- Confirm the PR does not add private paths, keys, or live-eval CI steps.
+- Prefer one focused change per PR.
