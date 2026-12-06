@@ -34,6 +34,7 @@ TRACE_KEYS = {
     "latency_ms",
     "ok",
     "error",
+    "cost_source",
 }
 
 
@@ -113,6 +114,7 @@ def _make_client(
     *,
     completion_fn: Any,
     cost_fn: Any | None = None,
+    cost_per_token_fn: Any | None = None,
     sleep: Any | None = None,
     config: AppConfig | None = None,
 ) -> ModelClient:
@@ -130,6 +132,8 @@ def _make_client(
         sleep=sleep or _sleep,
         completion_fn=completion_fn,
         cost_fn=cost_fn or (lambda **kwargs: 0.0123),
+        # Default: no cost_per_token data, so tests never depend on litellm's price map.
+        cost_per_token_fn=cost_per_token_fn or (lambda **kwargs: (0.0, 0.0)),
     )
     client._test_sleeps = sleeps  # type: ignore[attr-defined]
     client._test_ledger_path = ledger_path  # type: ignore[attr-defined]
@@ -391,6 +395,11 @@ def test_maps_minimal_reasoning_effort_to_low_for_non_gemini(tmp_path: Path) -> 
     assert captured == ["low"]
 
 
+def _last_record(client: ModelClient) -> dict[str, Any]:
+    path: Path = client._test_ledger_path  # type: ignore[attr-defined]
+    return json.loads(path.read_text(encoding="utf-8").strip().splitlines()[-1])
+
+
 def test_safe_cost_uses_pricing_overrides_when_litellm_returns_zero(tmp_path: Path) -> None:
     """Groq models often return completion_cost=0.0; override must compute USD."""
     overrides = {
@@ -412,9 +421,9 @@ def test_safe_cost_uses_pricing_overrides_when_litellm_returns_zero(tmp_path: Pa
     result = client.complete("curator", [{"role": "user", "content": "hi"}])
     # (1e6 * 0.15 + 5e5 * 0.60) / 1e6 = 0.15 + 0.30 = 0.45
     assert result.usd_cost == pytest.approx(0.45)
-    path: Path = client._test_ledger_path  # type: ignore[attr-defined]
-    record = json.loads(path.read_text(encoding="utf-8").strip())
+    record = _last_record(client)
     assert record["usd_cost"] == pytest.approx(0.45)
+    assert record["cost_source"] == "override"
 
 
 def test_safe_cost_uses_pricing_overrides_when_litellm_raises(tmp_path: Path) -> None:
@@ -435,6 +444,7 @@ def test_safe_cost_uses_pricing_overrides_when_litellm_raises(tmp_path: Path) ->
     result = client.complete("curator", [{"role": "user", "content": "hi"}])
     # (2e6 * 0.075 + 1e6 * 0.30) / 1e6 = 0.15 + 0.30 = 0.45
     assert result.usd_cost == pytest.approx(0.45)
+    assert _last_record(client)["cost_source"] == "override"
 
 
 def test_safe_cost_prefers_nonzero_litellm_over_overrides(tmp_path: Path) -> None:
@@ -454,18 +464,152 @@ def test_safe_cost_prefers_nonzero_litellm_over_overrides(tmp_path: Path) -> Non
     )
     result = client.complete("curator", [{"role": "user", "content": "hi"}])
     assert result.usd_cost == pytest.approx(0.0123)
+    assert _last_record(client)["cost_source"] == "litellm"
 
 
-def test_safe_cost_stays_zero_when_no_override_and_litellm_zero(tmp_path: Path) -> None:
-    cfg = _config_with_pricing(tmp_path, model="groq/openai/gpt-oss-120b", overrides={})
+def test_safe_cost_passes_model_to_cost_fn(tmp_path: Path) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def cost_fn(**kwargs: Any) -> float:
+        seen.append(kwargs)
+        return 0.01
+
     client = _make_client(
         tmp_path,
         completion_fn=lambda **kwargs: _fake_response("ok"),
+        cost_fn=cost_fn,
+    )
+    client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert len(seen) == 1
+    assert seen[0]["model"] == "gemini/test-primary"
+    assert "completion_response" in seen[0]
+
+
+def test_safe_cost_falls_back_to_cost_per_token_when_litellm_zero(tmp_path: Path) -> None:
+    calls: list[dict[str, Any]] = []
+
+    def cpt(**kwargs: Any) -> tuple[float, float]:
+        calls.append(kwargs)
+        return (0.002, 0.003)
+
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response(
+            "ok", prompt_tokens=100, completion_tokens=50
+        ),
+        cost_fn=lambda **kwargs: 0.0,
+        cost_per_token_fn=cpt,
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert result.usd_cost == pytest.approx(0.005)
+    assert calls == [
+        {"model": "gemini/test-primary", "prompt_tokens": 100, "completion_tokens": 50}
+    ]
+    assert _last_record(client)["cost_source"] == "cost_per_token"
+
+
+def test_safe_cost_falls_back_to_cost_per_token_when_litellm_raises(tmp_path: Path) -> None:
+    def cost_fn(**kwargs: Any) -> float:
+        raise Exception("boom")
+
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response("ok"),
+        cost_fn=cost_fn,
+        cost_per_token_fn=lambda **kwargs: (0.001, 0.0),
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert result.usd_cost == pytest.approx(0.001)
+    assert _last_record(client)["cost_source"] == "cost_per_token"
+
+
+def test_safe_cost_cost_per_token_beats_override(tmp_path: Path) -> None:
+    overrides = {
+        "gemini/test-primary": {"input_per_1m": 100.0, "output_per_1m": 100.0},
+    }
+    cfg = _config_with_pricing(tmp_path, model="gemini/test-primary", overrides=overrides)
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response("ok"),
+        cost_fn=lambda **kwargs: 0.0,
+        cost_per_token_fn=lambda **kwargs: (0.004, 0.0),
+        config=cfg,
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert result.usd_cost == pytest.approx(0.004)
+    assert _last_record(client)["cost_source"] == "cost_per_token"
+
+
+def test_safe_cost_falls_through_when_cost_per_token_raises(tmp_path: Path) -> None:
+    overrides = {
+        "gemini/test-primary": {"input_per_1m": 1.0, "output_per_1m": 2.0},
+    }
+    cfg = _config_with_pricing(tmp_path, model="gemini/test-primary", overrides=overrides)
+
+    def cpt(**kwargs: Any) -> tuple[float, float]:
+        raise Exception("not mapped")
+
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response(
+            "ok", prompt_tokens=1_000_000, completion_tokens=1_000_000
+        ),
+        cost_fn=lambda **kwargs: 0.0,
+        cost_per_token_fn=cpt,
+        config=cfg,
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert result.usd_cost == pytest.approx(3.0)
+    assert _last_record(client)["cost_source"] == "override"
+
+
+def test_safe_cost_warns_and_returns_zero_when_unresolved(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cfg = _config_with_pricing(tmp_path, model="groq/openai/gpt-oss-120b", overrides={})
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response(
+            "ok", prompt_tokens=10, completion_tokens=5
+        ),
         cost_fn=lambda **kwargs: 0.0,
         config=cfg,
     )
     result = client.complete("curator", [{"role": "user", "content": "hi"}])
     assert result.usd_cost == 0.0
+    err = capsys.readouterr().err
+    assert "warning: unresolved cost" in err
+    assert "groq/openai/gpt-oss-120b" in err
+    assert "tokens=15" in err
+    assert _last_record(client)["cost_source"] == "unknown"
+
+
+def test_safe_cost_zero_tokens_zero_cost_does_not_warn(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = _make_client(
+        tmp_path,
+        completion_fn=lambda **kwargs: _fake_response(
+            "ok", prompt_tokens=0, completion_tokens=0
+        ),
+        cost_fn=lambda **kwargs: 0.0,
+    )
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert result.usd_cost == 0.0
+    assert "unresolved cost" not in capsys.readouterr().err
+    assert _last_record(client)["cost_source"] == "litellm"
+
+
+def test_failed_call_trace_has_error_cost_source(tmp_path: Path) -> None:
+    def completion_fn(**kwargs: Any) -> Any:
+        raise ValueError("boom")
+
+    client = _make_client(tmp_path, completion_fn=completion_fn)
+    with pytest.raises(ValueError):
+        client.complete("curator", [{"role": "user", "content": "hi"}])
+    record = _last_record(client)
+    assert record["ok"] is False
+    assert record["cost_source"] == "error"
 
 
 def test_litellm_not_imported_outside_llm() -> None:

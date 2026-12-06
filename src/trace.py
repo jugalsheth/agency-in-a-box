@@ -20,6 +20,8 @@ class TraceRecord(BaseModel):
     latency_ms: int
     ok: bool
     error: str | None = None
+    # litellm | override | cost_per_token | unknown | error
+    cost_source: str | None = None
 
 
 class TraceLedger:
