@@ -187,7 +187,12 @@ def patch_roles(
         role: patch.model_dump(exclude_none=True) for role, patch in body.roles.items()
     }
     try:
-        save_role_overrides(config_path, updates)
+        cfg = _config_or_400(profile, repo_root, config_path)
+        save_role_overrides(
+            updates,
+            profile_dir=cfg.profile_dir,
+            base_config_path=config_path,
+        )
     except (ValueError, OSError) as exc:
         raise _bad_request(exc) from exc
     return _config_response(_config_or_400(profile, repo_root, config_path))

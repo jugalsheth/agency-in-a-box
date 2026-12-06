@@ -8,9 +8,14 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, Field
 
+from src.persist import atomic_write_text
+
 
 ReasoningEffort = Literal["minimal", "low", "medium", "high"]
 ProfileName = str
+
+ROLE_OVERLAY_FILENAME = "roles.overlay.yaml"
+_PATCHABLE_ROLE_KEYS = ("model", "reasoning_effort")
 
 
 class RoleConfig(BaseModel):
@@ -101,9 +106,6 @@ def _assert_cross_family(roles: dict[str, RoleConfig], *, allow_same_family: boo
         )
 
 
-_PATCHABLE_ROLE_KEYS = ("model", "reasoning_effort")
-
-
 def _apply_role_updates(
     roles_raw: dict[str, object],
     updates: Mapping[str, Mapping[str, str]],
@@ -117,28 +119,111 @@ def _apply_role_updates(
                 role_cfg[key] = patch[key]
 
 
-def save_role_overrides(
-    config_path: Path,
+def _roles_to_raw(roles: dict[str, RoleConfig]) -> dict[str, object]:
+    return {name: role.model_dump() for name, role in roles.items()}
+
+
+def _read_overlay_updates(profile_dir: Path) -> dict[str, dict[str, str]]:
+    path = profile_dir / ROLE_OVERLAY_FILENAME
+    if not path.is_file():
+        return {}
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"overlay at {path} must be a mapping")
+    roles_raw = raw.get("roles", {})
+    if roles_raw is None:
+        return {}
+    if not isinstance(roles_raw, dict):
+        raise ValueError(f"overlay roles at {path} must be a mapping")
+    updates: dict[str, dict[str, str]] = {}
+    for role_name, patch in roles_raw.items():
+        if not isinstance(patch, dict):
+            raise ValueError(f"overlay role '{role_name}' must be a mapping")
+        cleaned = {
+            key: str(patch[key])
+            for key in _PATCHABLE_ROLE_KEYS
+            if key in patch and patch[key] is not None
+        }
+        if cleaned:
+            updates[str(role_name)] = cleaned
+    return updates
+
+
+def _merge_roles_with_overlay(
+    roles: dict[str, RoleConfig],
     updates: Mapping[str, Mapping[str, str]],
     *,
-    allow_same_family: bool = False,
-) -> None:
-    """Patch role `model` / `reasoning_effort` in config YAML; write only if valid."""
+    allow_same_family: bool,
+) -> dict[str, RoleConfig]:
+    if not updates:
+        return roles
+    roles_raw = _roles_to_raw(roles)
+    _apply_role_updates(roles_raw, updates)
+    merged = {
+        name: RoleConfig.model_validate(cfg) for name, cfg in roles_raw.items()
+    }
+    _assert_cross_family(merged, allow_same_family=allow_same_family)
+    return merged
+
+
+def _load_base_roles_raw(config_path: Path) -> dict[str, object]:
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError(f"config at {config_path} must be a mapping")
-    roles_raw = raw.get("roles")
+    roles_raw = raw.get("roles", {})
     if not isinstance(roles_raw, dict):
         raise ValueError("config.yaml roles must be a mapping")
+    return roles_raw
 
-    _apply_role_updates(roles_raw, updates)
-    roles = {name: RoleConfig.model_validate(cfg) for name, cfg in roles_raw.items()}
-    _assert_cross_family(roles, allow_same_family=allow_same_family)
 
-    config_path.write_text(
-        yaml.safe_dump(raw, sort_keys=False, allow_unicode=True),
-        encoding="utf-8",
+def save_role_overrides(
+    updates: Mapping[str, Mapping[str, str]],
+    *,
+    profile_dir: Path,
+    base_config_path: Path,
+    allow_same_family: bool = False,
+) -> Path:
+    """Write per-profile roles.overlay.yaml; never mutates shared config.yaml."""
+    base_roles = {
+        name: RoleConfig.model_validate(cfg)
+        for name, cfg in _load_base_roles_raw(base_config_path).items()
+    }
+
+    existing = _read_overlay_updates(profile_dir)
+    combined: dict[str, dict[str, str]] = {k: dict(v) for k, v in existing.items()}
+    for role_name, patch in updates.items():
+        if role_name not in base_roles:
+            raise ValueError(f"unknown role '{role_name}' in config")
+        bucket = combined.setdefault(role_name, {})
+        for key in _PATCHABLE_ROLE_KEYS:
+            if key in patch:
+                bucket[key] = patch[key]
+
+    _merge_roles_with_overlay(
+        base_roles, combined, allow_same_family=allow_same_family
     )
+
+    lean: dict[str, dict[str, str]] = {}
+    for role_name, patch in combined.items():
+        base_role = base_roles[role_name]
+        diff: dict[str, str] = {}
+        for key in _PATCHABLE_ROLE_KEYS:
+            if key not in patch:
+                continue
+            if str(getattr(base_role, key)) != str(patch[key]):
+                diff[key] = patch[key]
+        if diff:
+            lean[role_name] = diff
+
+    overlay_path = profile_dir / ROLE_OVERLAY_FILENAME
+    if not lean:
+        if overlay_path.exists():
+            overlay_path.unlink()
+        return overlay_path
+
+    payload = yaml.safe_dump({"roles": lean}, sort_keys=False, allow_unicode=True)
+    atomic_write_text(overlay_path, payload)
+    return overlay_path
 
 
 def load_config(
@@ -177,6 +262,11 @@ def load_config(
     }
 
     profile_dir = _resolve_profile_dir(profile=profile, repo_root=root, environ=env)
+    overlay_updates = _read_overlay_updates(profile_dir)
+    roles = _merge_roles_with_overlay(
+        roles, overlay_updates, allow_same_family=allow_same_family
+    )
+
     return AppConfig(
         budgets=budgets,
         roles=roles,

@@ -6,6 +6,9 @@
 # Per-run artifacts
 runs/
 
+# Per-profile Studio role overlays (never commit personal model choices)
+**/roles.overlay.yaml
+
 # Python
 .venv/
 __pycache__/

@@ -22,12 +22,14 @@ Assumed shapes Task 4 must match:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Iterator
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 import pytest
+import yaml
 from fastapi.testclient import TestClient
 
 from api.deps import get_config_path, get_repo_root, get_runs_dir
@@ -183,21 +185,47 @@ def test_list_profiles_skips_incomplete_private_dirs(client: TestClient) -> None
 
 
 def test_patch_roles_ok(client: TestClient, env: Env) -> None:
+    shared_before = env.config.read_bytes()
     resp = client.patch(
         "/config/roles",
+        params={"profile": "sample"},
         json={"roles": {"drafter": {"reasoning_effort": "high"}}},
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["roles"]["drafter"]["reasoning_effort"] == "high"
-    assert "reasoning_effort: high" in env.config.read_text(encoding="utf-8")
+    assert env.config.read_bytes() == shared_before
+    overlay = env.profile / "roles.overlay.yaml"
+    assert overlay.is_file()
+    assert "reasoning_effort: high" in overlay.read_text(encoding="utf-8")
     again = client.get("/config", params={"profile": "sample"}).json()
     assert again["roles"]["drafter"]["reasoning_effort"] == "high"
+
+
+def test_patch_roles_private_does_not_leak_to_sample(client: TestClient, env: Env) -> None:
+    private = Path(os.environ["AGENCY_PRIVATE_DIR"])
+    acme = private / "profiles" / "acme"
+    shared_before = env.config.read_bytes()
+    resp = client.patch(
+        "/config/roles",
+        params={"profile": "acme"},
+        json={"roles": {"drafter": {"reasoning_effort": "high"}}},
+    )
+    assert resp.status_code == 200, resp.text
+    assert env.config.read_bytes() == shared_before
+    assert (acme / "roles.overlay.yaml").is_file()
+    base_effort = yaml.safe_load(env.config.read_text(encoding="utf-8"))["roles"][
+        "drafter"
+    ]["reasoning_effort"]
+    sample = client.get("/config", params={"profile": "sample"}).json()
+    assert sample["roles"]["drafter"]["reasoning_effort"] == base_effort
+    assert resp.json()["roles"]["drafter"]["reasoning_effort"] == "high"
 
 
 def test_patch_roles_cross_family_400(client: TestClient, env: Env) -> None:
     before = env.config.read_bytes()
     resp = client.patch(
         "/config/roles",
+        params={"profile": "sample"},
         json={"roles": {"drafter": {"model": "groq/openai/gpt-oss-20b"}}},
     )
     assert resp.status_code == 400
