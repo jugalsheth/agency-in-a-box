@@ -13,7 +13,7 @@ from litellm.exceptions import BadRequestError, RateLimitError, ServiceUnavailab
 from pydantic import BaseModel, ValidationError
 
 from src.config import AppConfig, RoleConfig
-from src.trace import TraceLedger, TraceRecord
+from src.trace import CostSource, TraceLedger, TraceRecord
 
 # Pydantic model_validate_json() is the sole schema validator so fields with
 # default / default_factory (e.g. ContentBrief.allowed_moment_ids) are not
@@ -362,13 +362,13 @@ class ModelClient:
         model: str,
         prompt_tokens: int,
         completion_tokens: int,
-    ) -> tuple[float, str]:
+    ) -> tuple[float, CostSource | None]:
         """Resolve USD cost via an estimate chain; return ``(usd, source)``.
 
         Chain: ``completion_cost`` -> ``cost_per_token`` -> ``pricing_overrides``.
         If nothing yields a positive value while tokens were used, warn on stderr
-        and return ``(0.0, "unknown")``. Zero tokens with zero cost is a valid
-        ``litellm`` result and does not warn.
+        and return ``(0.0, "unknown")``. Zero tokens with zero cost returns
+        ``(0.0, None)`` (nothing to price) and does not warn.
         """
         cost = self._litellm_cost(response, model=model)
         if cost > 0.0:
@@ -385,7 +385,7 @@ class ModelClient:
             return cost, "override"
         total_tokens = prompt_tokens + completion_tokens
         if total_tokens <= 0:
-            return 0.0, "litellm"
+            return 0.0, None
         _warn_unresolved_cost(model, total_tokens)
         return 0.0, "unknown"
 
@@ -433,7 +433,7 @@ class ModelClient:
         latency_ms: int,
         ok: bool,
         error: str | None,
-        cost_source: str | None = None,
+        cost_source: CostSource | None = None,
     ) -> None:
         self._ledger.append(
             TraceRecord(

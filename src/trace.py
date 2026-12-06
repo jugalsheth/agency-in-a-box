@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
+
+CostSource = Literal["litellm", "override", "cost_per_token", "unknown", "error"]
 
 
 class TraceRecord(BaseModel):
@@ -20,8 +23,7 @@ class TraceRecord(BaseModel):
     latency_ms: int
     ok: bool
     error: str | None = None
-    # litellm | override | cost_per_token | unknown | error
-    cost_source: str | None = None
+    cost_source: CostSource | None = None
 
 
 class TraceLedger:

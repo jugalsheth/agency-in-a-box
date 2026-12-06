@@ -597,7 +597,7 @@ def test_safe_cost_zero_tokens_zero_cost_does_not_warn(
     result = client.complete("curator", [{"role": "user", "content": "hi"}])
     assert result.usd_cost == 0.0
     assert "unresolved cost" not in capsys.readouterr().err
-    assert _last_record(client)["cost_source"] == "litellm"
+    assert _last_record(client)["cost_source"] is None
 
 
 def test_failed_call_trace_has_error_cost_source(tmp_path: Path) -> None:
