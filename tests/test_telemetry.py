@@ -72,6 +72,8 @@ def test_empty_runs_dir(tmp_path: Path) -> None:
     assert summary.total_budget_usd == 0.0
     assert summary.total_trace_usd == 0.0
     assert summary.silent_cost_zero_runs == 0
+    assert summary.undercounted_cost_calls == 0
+    assert summary.undercounted_cost_run_ids == []
     assert summary.terminal_pass_rate is None
 
 
@@ -114,6 +116,37 @@ def test_cost_rollup_and_silent_zero(tmp_path: Path) -> None:
     assert summary.total_trace_usd == pytest.approx(0.05)
     assert summary.silent_cost_zero_runs == 1
     assert "silent" in summary.silent_cost_zero_run_ids
+    # ok traces with tokens and $0 are also undercounted calls.
+    assert summary.undercounted_cost_calls == 2
+    assert summary.undercounted_cost_run_ids == ["silent"]
+
+
+def test_undercounted_when_budget_and_trace_both_zero(tmp_path: Path) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    # Coupled zeros: _safe_cost soft-failed, so budget and traces both say $0.
+    _state(runs, "coupled", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "coupled", costs=[0.0, 0.01, 0.0])
+    _state(runs, "clean", status="PASSED_GATE", usd=0.03)
+    _trace(runs, "clean", costs=[0.01, 0.02])
+
+    summary = summarize_telemetry(runs)
+    assert summary.silent_cost_zero_runs == 0
+    assert summary.undercounted_cost_calls == 2
+    assert summary.undercounted_cost_run_ids == ["coupled"]
+
+
+def test_undercount_ignores_failed_calls(tmp_path: Path) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    _state(runs, "failed", status="FAILED_BUDGET", usd=0.0)
+    _trace(runs, "failed", costs=[0.0], ok=False)
+
+    summary = summarize_telemetry(runs)
+    assert summary.undercounted_cost_calls == 0
+    assert summary.undercounted_cost_run_ids == []
 
 
 def test_profile_filter(tmp_path: Path) -> None:
@@ -151,3 +184,22 @@ def test_cli_telemetry_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert "PASSED_GATE" in blob
     assert "FAILED_CIRCUIT_BREAKER" in blob
     assert "Telemetry" in blob or "telemetry" in blob.lower()
+
+
+def test_cli_telemetry_summary_shows_undercounted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    _state(runs, "coupled", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "coupled", costs=[0.0])
+    monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
+
+    result = CliRunner().invoke(
+        app,
+        ["telemetry", "summary", "--runs-dir", str(runs)],
+        env={"COLUMNS": "200", "TERM": "dumb"},
+    )
+    blob = (result.stdout or "") + (result.stderr or "")
+    assert result.exit_code == 0, blob
+    assert "undercounted_calls=1" in blob
+    assert "coupled" in blob

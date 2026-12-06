@@ -27,27 +27,37 @@ def _load_state(path: Path) -> RunState | None:
         return None
 
 
-def _sum_trace_usd(path: Path) -> tuple[float, int]:
-    """Return (sum usd_cost, line_count). Missing/empty file → (0.0, 0)."""
+def _iter_trace_records(path: Path) -> list[TraceRecord]:
+    """Parse valid trace lines. Missing/unreadable file → []; bad lines skipped."""
     if not path.is_file():
-        return 0.0, 0
-    total = 0.0
-    count = 0
+        return []
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
-        return 0.0, 0
+        return []
+    records: list[TraceRecord] = []
     for line in text.splitlines():
         raw = line.strip()
         if not raw:
             continue
         try:
-            rec = TraceRecord.model_validate_json(raw)
+            records.append(TraceRecord.model_validate_json(raw))
         except ValueError:
             continue
-        total += float(rec.usd_cost)
-        count += 1
-    return total, count
+    return records
+
+
+def _is_undercounted(rec: TraceRecord) -> bool:
+    """ok call that consumed tokens but was priced at $0 (cost soft-fail)."""
+    return rec.ok and (rec.input_tokens + rec.output_tokens) > 0 and rec.usd_cost == 0
+
+
+def _scan_trace(path: Path) -> tuple[float, int, int]:
+    """Return (sum usd_cost, line_count, undercounted_call_count)."""
+    records = _iter_trace_records(path)
+    total = sum(float(r.usd_cost) for r in records)
+    undercounted = sum(1 for r in records if _is_undercounted(r))
+    return total, len(records), undercounted
 
 
 def summarize_telemetry(
@@ -68,6 +78,8 @@ def summarize_telemetry(
             total_trace_usd=0.0,
             silent_cost_zero_runs=0,
             silent_cost_zero_run_ids=[],
+            undercounted_cost_calls=0,
+            undercounted_cost_run_ids=[],
         )
 
     status_counter: Counter[str] = Counter()
@@ -77,6 +89,8 @@ def summarize_telemetry(
     terminal_runs = 0
     terminal_passes = 0
     silent_ids: list[str] = []
+    undercounted_ids: list[str] = []
+    undercounted_calls = 0
     scanned = 0
 
     for run_dir in sorted(p for p in runs_dir.iterdir() if p.is_dir()):
@@ -97,10 +111,13 @@ def summarize_telemetry(
             if state.status in _PASS_STATUSES:
                 terminal_passes += 1
 
-        trace_usd, trace_lines = _sum_trace_usd(run_dir / "trace.jsonl")
+        trace_usd, trace_lines, undercounted = _scan_trace(run_dir / "trace.jsonl")
         total_trace += trace_usd
         if state.budget.usd_spent > 0 and trace_lines > 0 and trace_usd == 0.0:
             silent_ids.append(state.run_id)
+        if undercounted > 0:
+            undercounted_calls += undercounted
+            undercounted_ids.append(state.run_id)
 
     pass_rate = (
         (terminal_passes / terminal_runs) if terminal_runs > 0 else None
@@ -122,4 +139,6 @@ def summarize_telemetry(
         total_trace_usd=total_trace,
         silent_cost_zero_runs=len(silent_ids),
         silent_cost_zero_run_ids=silent_ids,
+        undercounted_cost_calls=undercounted_calls,
+        undercounted_cost_run_ids=undercounted_ids,
     )
