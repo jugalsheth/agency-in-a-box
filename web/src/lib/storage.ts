@@ -10,19 +10,21 @@ export const PREFS_KEY = "agency-cockpit-prefs";
 export type ActiveTab = "studio" | "memory";
 
 export interface CockpitPrefs {
-  v: 1;
+  v: 2;
   profile: string;
   force: boolean;
   as_of: string | null;
   activeTab: ActiveTab;
+  onboardingDismissed: boolean;
 }
 
 export const DEFAULT_PREFS: CockpitPrefs = {
-  v: 1,
+  v: 2,
   profile: "sample",
   force: false,
   as_of: null,
   activeTab: "studio",
+  onboardingDismissed: false,
 };
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,10 +32,17 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 function parsePrefs(raw: string | null): CockpitPrefs {
   if (!raw) return DEFAULT_PREFS;
   try {
-    const p = JSON.parse(raw) as Partial<CockpitPrefs>;
-    if (p.v !== 1) return DEFAULT_PREFS;
+    const p = JSON.parse(raw) as {
+      v?: number;
+      profile?: string;
+      force?: boolean;
+      as_of?: string | null;
+      activeTab?: ActiveTab;
+      onboardingDismissed?: boolean;
+    };
+    if (p.v !== 1 && p.v !== 2) return DEFAULT_PREFS;
     return {
-      v: 1,
+      v: 2,
       profile:
         typeof p.profile === "string" && /^[A-Za-z0-9_-]+$/.test(p.profile)
           ? p.profile
@@ -44,6 +53,7 @@ function parsePrefs(raw: string | null): CockpitPrefs {
           ? p.as_of
           : null,
       activeTab: p.activeTab === "memory" ? "memory" : "studio",
+      onboardingDismissed: p.onboardingDismissed === true,
     };
   } catch {
     return DEFAULT_PREFS;

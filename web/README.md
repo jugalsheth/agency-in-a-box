@@ -25,6 +25,16 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## First-run setup
+
+On first visit, **Quick Setup** opens (also available from the chrome):
+
+1. **Run sample draft** — uses the in-repo `sample` profile; no `AGENCY_PRIVATE_DIR` required.
+2. **Create private profile** (optional) — needs `AGENCY_PRIVATE_DIR` set outside the repo; scaffolds under `profiles/<slug>/`.
+3. Put API keys in the repo-root `.env` (never paste keys into the UI).
+
+CLI equivalent: `uv run agency profile init --slug …` (see root [README.md](../README.md)).
+
 ## Local-only / OSS notes
 
 - CORS allows **`http://localhost:3000` only**. Do not expose the API on a public network without auth.
@@ -34,4 +44,4 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Design
 
-See [DESIGN.md](DESIGN.md) for Studio immersion tokens, journey map, and component IA.
+See [DESIGN.md](DESIGN.md) for Studio immersion tokens, journey map, and component IA. Deeper harness docs: [../BUILD.md](../BUILD.md).

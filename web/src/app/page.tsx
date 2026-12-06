@@ -6,6 +6,7 @@ import { InsightsSheet } from "@/components/InsightsSheet";
 import { JourneyRail } from "@/components/JourneyRail";
 import { ManuscriptPage } from "@/components/ManuscriptPage";
 import { MemoryGallery } from "@/components/MemoryGallery";
+import { OnboardingModal } from "@/components/OnboardingModal";
 import { PastPiecesRail } from "@/components/PastPiecesRail";
 import { RemovePieceConfirm } from "@/components/RemovePieceConfirm";
 import { ReviewActions } from "@/components/ReviewActions";
@@ -34,6 +35,7 @@ export default function Home() {
   const [reloadTick, setReloadTick] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [insightsOpen, setInsightsOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [moments, setMoments] = useState<MomentOut[]>([]);
   const [pendingRemove, setPendingRemove] = useState<RunSummary | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -46,8 +48,12 @@ export default function Home() {
   useEffect(() => {
     // One-time client-only hydration; SSR renders defaults to avoid mismatch.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPrefs(loadPrefs());
+    const loaded = loadPrefs();
+    setPrefs(loaded);
     setHydrated(true);
+    if (!loaded.onboardingDismissed) {
+      setOnboardingOpen(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -100,15 +106,18 @@ export default function Home() {
   const canRemoveSelected =
     detail !== null && !isInFlight(detail.state.status) && !unreachable;
 
-  const launch = async (): Promise<void> => {
-    const prompt = brief.trim();
-    if (!prompt) return;
+  const launchWith = async (
+    prompt: string,
+    profile: string,
+  ): Promise<void> => {
+    const trimmed = prompt.trim();
+    if (!trimmed) return;
     setLaunching(true);
     setLaunchError(null);
     try {
       const res = await createRun({
-        prompt,
-        profile: prefs.profile,
+        prompt: trimmed,
+        profile,
         force: prefs.force,
         as_of: prefs.as_of,
       });
@@ -118,9 +127,22 @@ export default function Home() {
       setReloadTick((n) => n + 1);
       notify("Writing started");
     } catch (err) {
-      setLaunchError(err instanceof Error ? err.message : String(err));
+      if (err instanceof ApiError && err.status === 400 && profile !== "sample") {
+        updatePrefs({ profile: "sample" });
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      setLaunchError(message);
+      throw err instanceof Error ? err : new Error(message);
     } finally {
       setLaunching(false);
+    }
+  };
+
+  const launch = async (): Promise<void> => {
+    try {
+      await launchWith(brief, prefs.profile);
+    } catch {
+      // launchError already set
     }
   };
 
@@ -188,6 +210,7 @@ export default function Home() {
         onPrefsChange={updatePrefs}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenInsights={() => setInsightsOpen(true)}
+        onOpenOnboarding={() => setOnboardingOpen(true)}
         insightsEnabled={Boolean(detail)}
       />
 
@@ -203,6 +226,19 @@ export default function Home() {
             onRequestRemove={requestRemove}
           />
           <main className="stage-main">
+            {!prefs.onboardingDismissed ? (
+              <div className="soft-banner">
+                New here?{" "}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setOnboardingOpen(true)}
+                >
+                  Quick setup
+                </button>{" "}
+                — run a sample draft without a private profile.
+              </div>
+            ) : null}
             {listError ? <div className="soft-banner fail">{listError}</div> : null}
             {pollError && !showCompose ? (
               <div className="soft-banner fail">{pollError}</div>
@@ -306,6 +342,17 @@ export default function Home() {
         open={insightsOpen}
         onClose={() => setInsightsOpen(false)}
         detail={detail}
+        onNotify={notify}
+      />
+      <OnboardingModal
+        open={onboardingOpen}
+        onClose={() => setOnboardingOpen(false)}
+        onDismiss={() => updatePrefs({ onboardingDismissed: true })}
+        onProfileCreated={(slug) => updatePrefs({ profile: slug, onboardingDismissed: true })}
+        onRunSample={async (prompt) => {
+          updatePrefs({ profile: "sample", activeTab: "studio" });
+          await launchWith(prompt, "sample");
+        }}
         onNotify={notify}
       />
       <RemovePieceConfirm

@@ -21,6 +21,8 @@ from api.schemas import (
     HealthResponse,
     MemoryResponse,
     MomentOut,
+    ProfileInitRequest,
+    ProfileInitResponse,
     ReviewRequest,
     RolesPatchRequest,
     RunDetailResponse,
@@ -31,6 +33,12 @@ from src.config import AppConfig, load_config, save_role_overrides
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.profile_init import (
+    OnboardingSpecResponse,
+    ProfileSpec,
+    build_onboarding_spec,
+    scaffold_profile,
+)
 from src.publish_check import current_rule_commit_sha
 from src.review import apply_review
 from src.schemas import HumanFeedback, MomentItem, RunState, TopicEntry
@@ -128,6 +136,32 @@ def _config_response(cfg: AppConfig) -> ConfigResponse:
 @app.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     return HealthResponse(ok=True)
+
+
+@app.get("/onboarding/spec", response_model=OnboardingSpecResponse)
+def onboarding_spec(
+    repo_root: Path = Depends(get_repo_root),
+) -> OnboardingSpecResponse:
+    load_dotenv()
+    return build_onboarding_spec(repo_root=repo_root, environ=os.environ)
+
+
+@app.post("/profiles/init", status_code=201, response_model=ProfileInitResponse)
+def profiles_init(
+    body: ProfileInitRequest,
+    repo_root: Path = Depends(get_repo_root),
+) -> ProfileInitResponse:
+    load_dotenv()
+    try:
+        spec = ProfileSpec.model_validate(body.model_dump())
+        dest = scaffold_profile(spec, repo_root=repo_root, environ=os.environ)
+    except (ValueError, OSError) as exc:
+        raise _bad_request(exc) from exc
+    return ProfileInitResponse(
+        slug=spec.slug,
+        path=str(dest),
+        profiles=_list_profiles(),
+    )
 
 
 @app.get("/config", response_model=ConfigResponse)

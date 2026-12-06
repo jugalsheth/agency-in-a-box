@@ -5,6 +5,9 @@ import type {
   HealthResponse,
   HumanFeedback,
   MemoryResponse,
+  OnboardingSpecResponse,
+  ProfileInitRequest,
+  ProfileInitResponse,
   ReviewRequest,
   RolePatch,
   RunDetail,
@@ -117,4 +120,17 @@ export function getMemory(
   return request<MemoryResponse>(
     `/memory/${encodeURIComponent(profile)}${qs({ as_of: asOf })}`,
   );
+}
+
+export function getOnboardingSpec(): Promise<OnboardingSpecResponse> {
+  return request<OnboardingSpecResponse>("/onboarding/spec");
+}
+
+export function initProfile(
+  body: ProfileInitRequest,
+): Promise<ProfileInitResponse> {
+  return request<ProfileInitResponse>("/profiles/init", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }

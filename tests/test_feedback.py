@@ -114,7 +114,7 @@ def test_profile_filter_uses_state_json(tmp_path: Path) -> None:
         verdict="rejected",
         rationale="bad voice",
         failure_tags=["voice_fidelity"],
-        profile="jugal-fit",
+        profile="brand-a",
     )
     _seed_feedback(
         runs,
@@ -122,7 +122,7 @@ def test_profile_filter_uses_state_json(tmp_path: Path) -> None:
         verdict="rejected",
         rationale="still bad",
         failure_tags=["voice_fidelity"],
-        profile="jugal-fit",
+        profile="brand-a",
     )
     _seed_feedback(
         runs,
@@ -130,23 +130,23 @@ def test_profile_filter_uses_state_json(tmp_path: Path) -> None:
         verdict="rejected",
         rationale="other",
         failure_tags=["voice_fidelity"],
-        profile="jugal-builds",
+        profile="brand-b",
     )
 
-    summary = summarize_feedback(runs, profile="jugal-fit", min_count=2)
-    assert summary.profile_filter == "jugal-fit"
+    summary = summarize_feedback(runs, profile="brand-a", min_count=2)
+    assert summary.profile_filter == "brand-a"
     assert summary.feedback_files_found == 2
     assert summary.verdict_counts.rejected == 2
     assert len(summary.proposals) == 1
     assert summary.proposals[0].failure_tag == "voice_fidelity"
 
 
-def test_profile_matches_aliases_private_and_jugal_fit(tmp_path: Path) -> None:
-    assert _profile_matches("private", "jugal-fit") is True
-    assert _profile_matches("jugal-fit", "private") is True
+def test_profile_matches_exact_only(tmp_path: Path) -> None:
     assert _profile_matches("private", "private") is True
-    assert _profile_matches("jugal-builds", "jugal-fit") is False
-    assert _profile_matches(None, "jugal-fit") is False
+    assert _profile_matches("brand-a", "brand-a") is True
+    assert _profile_matches("brand-a", "brand-b") is False
+    assert _profile_matches("private", "brand-a") is False
+    assert _profile_matches(None, "brand-a") is False
     assert _profile_matches("private", None) is True
 
     runs = tmp_path / "runs"
@@ -159,32 +159,32 @@ def test_profile_matches_aliases_private_and_jugal_fit(tmp_path: Path) -> None:
     )
     _seed_feedback(
         runs,
-        "fit1",
+        "a1",
         verdict="rejected",
         rationale="voice",
         failure_tags=["voice_fidelity"],
-        profile="jugal-fit",
+        profile="brand-a",
     )
     _seed_feedback(
         runs,
-        "builds1",
+        "b1",
         verdict="rejected",
         rationale="other",
         failure_tags=["hook_weak"],
-        profile="jugal-builds",
+        profile="brand-b",
     )
 
-    as_fit = summarize_feedback(runs, profile="jugal-fit", min_count=99)
-    assert as_fit.feedback_files_found == 2
-    assert as_fit.verdict_counts.approved == 1
-    assert as_fit.verdict_counts.rejected == 1
+    as_a = summarize_feedback(runs, profile="brand-a", min_count=99)
+    assert as_a.feedback_files_found == 1
+    assert as_a.verdict_counts.rejected == 1
 
     as_private = summarize_feedback(runs, profile="private", min_count=99)
-    assert as_private.feedback_files_found == 2
+    assert as_private.feedback_files_found == 1
+    assert as_private.verdict_counts.approved == 1
 
-    as_builds = summarize_feedback(runs, profile="jugal-builds", min_count=99)
-    assert as_builds.feedback_files_found == 1
-    assert as_builds.verdict_counts.rejected == 1
+    as_b = summarize_feedback(runs, profile="brand-b", min_count=99)
+    assert as_b.feedback_files_found == 1
+    assert as_b.verdict_counts.rejected == 1
 
 
 def test_proposal_emitted_at_min_count(tmp_path: Path) -> None:

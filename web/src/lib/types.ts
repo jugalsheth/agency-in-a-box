@@ -215,3 +215,67 @@ export interface MemoryResponse {
   moments: MomentOut[];
   topics: TopicOut[];
 }
+
+export type ToneStyle = "calm_practical" | "direct_punchy" | "warm_storyteller";
+
+export interface OnboardingFieldSpec {
+  name: string;
+  label: string;
+  kind: "text" | "textarea" | "number" | "select" | "string_list";
+  required: boolean;
+  options: string[];
+}
+
+export interface OnboardingReadiness {
+  gemini_configured: boolean;
+  groq_or_openrouter_configured: boolean;
+  private_dir_set: boolean;
+  private_dir_ok: boolean;
+  private_dir_path: string | null;
+  existing_profiles: string[];
+  sample_ready: boolean;
+  suggested_next_step:
+    | "set_api_keys"
+    | "set_private_dir"
+    | "create_profile"
+    | "run_sample"
+    | "ready";
+}
+
+export interface ProfileSpecDefaults {
+  slug: string;
+  display_name: string;
+  persona_summary: string;
+  audience: string;
+  tone_style: ToneStyle;
+  word_min: number;
+  word_max: number;
+  judge_threshold: number;
+  banned_phrases: string[];
+  overwrite: boolean;
+}
+
+export interface OnboardingSpecResponse {
+  fields: OnboardingFieldSpec[];
+  tone_presets: Record<string, string>;
+  defaults: ProfileSpecDefaults;
+  readiness: OnboardingReadiness;
+}
+
+export interface ProfileInitRequest {
+  slug: string;
+  display_name: string;
+  persona_summary: string;
+  audience: string;
+  tone_style: ToneStyle;
+  word_min?: number;
+  word_max?: number;
+  banned_phrases?: string[];
+  overwrite?: boolean;
+}
+
+export interface ProfileInitResponse {
+  slug: string;
+  path: string;
+  profiles: string[];
+}

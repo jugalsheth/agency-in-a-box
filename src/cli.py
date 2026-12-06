@@ -19,6 +19,7 @@ from src.feedback import summarize_feedback
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.profile_init import ProfileSpec, scaffold_profile
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
 from src.schemas import FeedbackSummary, MemoryLookupResult, MomentItem, RunState, TopicEntry
@@ -29,6 +30,8 @@ memory_app = typer.Typer(help="Memory bank inspection")
 app.add_typer(memory_app, name="memory")
 feedback_app = typer.Typer(help="Aggregate human review feedback")
 app.add_typer(feedback_app, name="feedback")
+profile_app = typer.Typer(help="Private profile scaffolding")
+app.add_typer(profile_app, name="profile")
 console = Console()
 
 
@@ -502,6 +505,38 @@ def feedback_summary_cmd(
     console.print(_verdict_table(summary))
     console.print(_failure_tag_table(summary))
     console.print(_proposals_table(summary))
+
+
+@profile_app.command("init")
+def profile_init_cmd(
+    slug: str = typer.Option(..., "--slug", help="Safe profile id (A-Za-z0-9_-)"),
+    display_name: str = typer.Option(..., "--display-name"),
+    persona: str = typer.Option(..., "--persona", help="Short persona summary"),
+    audience: str = typer.Option(..., "--audience"),
+    tone_style: str = typer.Option("calm_practical", "--tone-style"),
+    word_min: int = typer.Option(80, "--word-min"),
+    word_max: int = typer.Option(140, "--word-max"),
+    overwrite: bool = typer.Option(False, "--overwrite"),
+) -> None:
+    """Scaffold a private profile under AGENCY_PRIVATE_DIR/profiles/<slug>."""
+    load_dotenv()
+    root = _repo_root()
+    try:
+        spec = ProfileSpec(
+            slug=slug,
+            display_name=display_name,
+            persona_summary=persona,
+            audience=audience,
+            tone_style=tone_style,  # type: ignore[arg-type]
+            word_min=word_min,
+            word_max=word_max,
+            overwrite=overwrite,
+        )
+        dest = scaffold_profile(spec, repo_root=root)
+    except (ValueError, OSError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]Created profile {slug}[/green] at {dest}")
 
 
 if __name__ == "__main__":

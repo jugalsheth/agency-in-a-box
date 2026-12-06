@@ -9,6 +9,7 @@ interface StudioChromeProps {
   onPrefsChange: (patch: Partial<CockpitPrefs>) => void;
   onOpenSettings: () => void;
   onOpenInsights: () => void;
+  onOpenOnboarding: () => void;
   insightsEnabled: boolean;
 }
 
@@ -18,6 +19,7 @@ export function StudioChrome({
   onPrefsChange,
   onOpenSettings,
   onOpenInsights,
+  onOpenOnboarding,
   insightsEnabled,
 }: StudioChromeProps) {
   return (
@@ -42,6 +44,9 @@ export function StudioChrome({
           <span className="health-pulse" data-health={health} aria-hidden />
           {prefs.profile}
         </span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenOnboarding}>
+          Quick Setup
+        </button>
         {prefs.activeTab === "studio" ? (
           <button
             type="button"

@@ -6,6 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from src.config import Budgets, ReasoningEffort, RoleConfig
+from src.profile_init import StarterMoment, ToneStyle
 from src.schemas import HumanFeedback, RunState, RunStatus
 from src.trace import TraceRecord
 
@@ -94,3 +95,23 @@ class MemoryResponse(BaseModel):
     as_of: date
     moments: list[MomentOut]
     topics: list[TopicOut]
+
+
+class ProfileInitRequest(BaseModel):
+    slug: str
+    display_name: str
+    persona_summary: str
+    audience: str
+    tone_style: ToneStyle = "calm_practical"
+    word_min: int = 80
+    word_max: int = 140
+    judge_threshold: int = 24
+    banned_phrases: list[str] = Field(default_factory=list)
+    starter_moments: list[StarterMoment] = Field(default_factory=list)
+    overwrite: bool = False
+
+
+class ProfileInitResponse(BaseModel):
+    slug: str
+    path: str
+    profiles: list[str]
