@@ -45,9 +45,6 @@ def _profile_matches(actual: str | None, requested: str | None) -> bool:
         return True
     if not actual:
         return False
-    fit_aliases = {"private", "jugal-fit"}
-    if requested in fit_aliases and actual in fit_aliases:
-        return True
     return actual == requested
 
 

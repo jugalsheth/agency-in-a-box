@@ -105,6 +105,7 @@ RunStatus = Literal[
     "FAILED_CIRCUIT_BREAKER",
     "FAILED_BUDGET",
     "FAILED_DUPLICATE_TOPIC",
+    "FAILED_INTERNAL",
     "APPROVED",
     "REJECTED",
 ]
