@@ -11,6 +11,10 @@ from src.config import load_config, save_role_overrides
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _ANY_PRICED(model: str) -> bool:  # noqa: N802 - permissive stub for synthetic models
+    return True
+
+
 def test_load_sample_profile_resolves_examples_dir() -> None:
     cfg = load_config(profile="sample", repo_root=REPO_ROOT)
     assert cfg.profile == "sample"
@@ -134,6 +138,7 @@ def test_same_family_raises_unless_allowed(tmp_path: Path) -> None:
         repo_root=REPO_ROOT,
         config_path=path,
         allow_same_family=True,
+        is_catalog_priced=_ANY_PRICED,
     )
     assert cfg.roles["gate_judge"].model.startswith("gemini/")
 
@@ -241,7 +246,13 @@ def test_save_role_overrides_writes_overlay_not_shared_config(tmp_path: Path) ->
     assert overlay_path.is_file()
     assert path.read_bytes() == shared_before
 
-    after = load_config(profile="sample", repo_root=root, config_path=path, environ={})
+    after = load_config(
+        profile="sample",
+        repo_root=root,
+        config_path=path,
+        environ={},
+        is_catalog_priced=_ANY_PRICED,
+    )
     assert after.roles["drafter"].reasoning_effort == other_effort
     assert after.roles["gate_judge"].model == "other-family/judge-model"
     assert after.roles["drafter"].model == before.roles["drafter"].model
@@ -339,6 +350,7 @@ def test_save_role_overrides_allow_same_family_writes(tmp_path: Path) -> None:
         config_path=path,
         environ={},
         allow_same_family=True,
+        is_catalog_priced=_ANY_PRICED,
     )
     assert after.roles["gate_judge"].model == same
 
@@ -367,3 +379,90 @@ def test_save_role_overrides_invalid_effort_or_unknown_role_leaves_files_unchang
         )
     assert path.read_bytes() == shared_before
     assert not overlay.exists()
+
+
+# --- pricing coverage (cost-harden phase A) ---------------------------------
+
+
+def _catalog(*priced: str):
+    known = set(priced)
+    return lambda model: model in known
+
+
+def test_load_config_rejects_unpriced_role_model(tmp_path: Path) -> None:
+    root, path, _ = _repo_with_sample(tmp_path)
+    with pytest.raises(ValueError, match=r"gemini/gemini-3\.5-flash-lite") as exc:
+        load_config(
+            profile="sample",
+            repo_root=root,
+            config_path=path,
+            environ={},
+            is_catalog_priced=_catalog("gemini/gemini-3.1-flash-lite"),
+        )
+    assert "pricing_overrides" in str(exc.value)
+    assert "LiteLLM" in str(exc.value)
+
+
+def test_load_config_rejects_unpriced_fallback_model(tmp_path: Path) -> None:
+    root, path, _ = _repo_with_sample(tmp_path)
+    # Groq fallback/judge are only covered via pricing_overrides; catalog knows Gemini only.
+    text = path.read_text(encoding="utf-8").split("pricing_overrides:")[0]
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"fallback_model.*groq/openai/gpt-oss-20b"):
+        load_config(
+            profile="sample",
+            repo_root=root,
+            config_path=path,
+            environ={},
+            is_catalog_priced=_catalog(
+                "gemini/gemini-3.1-flash-lite",
+                "gemini/gemini-3.5-flash-lite",
+                "groq/openai/gpt-oss-120b",
+            ),
+        )
+
+
+def test_load_config_rejects_overlay_swapped_unpriced_model(tmp_path: Path) -> None:
+    root, path, profile_dir = _repo_with_sample(tmp_path)
+    (profile_dir / "roles.overlay.yaml").write_text(
+        "roles:\n  gate_judge:\n    model: mystery/unpriced-model\n",
+        encoding="utf-8",
+    )
+    all_priced = _catalog(
+        "gemini/gemini-3.1-flash-lite",
+        "gemini/gemini-3.5-flash-lite",
+    )
+    with pytest.raises(ValueError, match=r"gate_judge.*mystery/unpriced-model"):
+        load_config(
+            profile="sample",
+            repo_root=root,
+            config_path=path,
+            environ={},
+            is_catalog_priced=all_priced,
+        )
+
+
+def test_load_config_accepts_pricing_override_for_unpriced_catalog_model(
+    tmp_path: Path,
+) -> None:
+    root, path, _ = _repo_with_sample(tmp_path)
+    cfg = load_config(
+        profile="sample",
+        repo_root=root,
+        config_path=path,
+        environ={},
+        is_catalog_priced=_catalog(
+            "gemini/gemini-3.1-flash-lite", "gemini/gemini-3.5-flash-lite"
+        ),
+    )
+    assert "groq/openai/gpt-oss-20b" in cfg.pricing_overrides
+
+
+def test_shipped_config_models_priced_by_real_catalog() -> None:
+    cfg = load_config(profile="sample", repo_root=REPO_ROOT, environ={})
+    assert cfg.roles["gate_judge"].model == "groq/openai/gpt-oss-120b"
+    rates = cfg.pricing_overrides
+    assert rates["groq/openai/gpt-oss-120b"].input_per_1m == 0.33
+    assert rates["groq/openai/gpt-oss-120b"].output_per_1m == 0.71
+    assert rates["groq/openai/gpt-oss-20b"].input_per_1m == 0.17
+    assert rates["groq/openai/gpt-oss-20b"].output_per_1m == 0.36

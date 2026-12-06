@@ -38,8 +38,8 @@ roles:
     max_tokens: 3000
 pricing_overrides:
   groq/openai/gpt-oss-120b:
-    input_per_1m: 0.15
-    output_per_1m: 0.6
+    input_per_1m: 0.33
+    output_per_1m: 0.71
   groq/openai/gpt-oss-20b:
-    input_per_1m: 0.075
-    output_per_1m: 0.3
+    input_per_1m: 0.17
+    output_per_1m: 0.36

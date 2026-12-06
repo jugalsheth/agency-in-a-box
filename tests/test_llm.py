@@ -626,3 +626,10 @@ def test_litellm_not_imported_outside_llm() -> None:
             if "import litellm" in stripped or stripped.startswith("from litellm"):
                 offenders.append(f"{path.name}: {stripped}")
     assert offenders == []
+
+
+def test_model_has_litellm_price_catalog_probe() -> None:
+    from src.llm import model_has_litellm_price
+
+    assert model_has_litellm_price("gemini/gemini-3.5-flash-lite") is True
+    assert model_has_litellm_price("mystery/unpriced-model") is False

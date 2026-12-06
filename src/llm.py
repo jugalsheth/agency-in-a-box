@@ -26,6 +26,18 @@ _RETRYABLE = (RateLimitError, ServiceUnavailableError)
 _MAX_ATTEMPTS_PER_MODEL = 3
 
 
+def model_has_litellm_price(model: str) -> bool:
+    """True if LiteLLM's catalog has token prices for ``model``."""
+    try:
+        info = litellm.get_model_info(model)
+    except Exception:
+        return False
+    return any(
+        _positive_float(info.get(key)) > 0.0
+        for key in ("input_cost_per_token", "output_cost_per_token")
+    )
+
+
 def _is_json_validate_failed(exc: BaseException) -> bool:
     """Groq returns 400 json_validate_failed when reasoning burns max_tokens."""
     return isinstance(exc, BadRequestError) and "json_validate_failed" in str(exc).lower()

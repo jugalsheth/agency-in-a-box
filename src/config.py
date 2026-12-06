@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -104,6 +104,46 @@ def _assert_cross_family(roles: dict[str, RoleConfig], *, allow_same_family: boo
             "gate_judge model family must differ from drafter "
             f"(both are '{drafter_family}'); pass allow_same_family=True to override"
         )
+
+
+def _default_catalog_priced(model: str) -> bool:
+    # Lazy import: src.llm imports src.config, and litellm lives only in src.llm.
+    from src.llm import model_has_litellm_price
+
+    return model_has_litellm_price(model)
+
+
+def _unpriced_models(
+    roles: Mapping[str, RoleConfig],
+    pricing_overrides: Mapping[str, ModelPricing],
+    is_catalog_priced: Callable[[str], bool],
+) -> list[tuple[str, str, str]]:
+    missing: list[tuple[str, str, str]] = []
+    for role_name, role in roles.items():
+        for field in ("model", "fallback_model"):
+            model = getattr(role, field)
+            if model in pricing_overrides or is_catalog_priced(model):
+                continue
+            missing.append((role_name, field, model))
+    return missing
+
+
+def assert_models_priced(
+    roles: Mapping[str, RoleConfig],
+    pricing_overrides: Mapping[str, ModelPricing],
+    *,
+    is_catalog_priced: Callable[[str], bool] | None = None,
+) -> None:
+    """Fail fast if any role model/fallback has no LiteLLM price or override."""
+    checker = is_catalog_priced or _default_catalog_priced
+    missing = _unpriced_models(roles, pricing_overrides, checker)
+    if not missing:
+        return
+    detail = "; ".join(f"{r}.{f}='{m}'" for r, f, m in missing)
+    raise ValueError(
+        f"unpriced model(s): {detail}. Each role model and fallback_model needs "
+        "a LiteLLM catalog price or an exact key in pricing_overrides (config.yaml)"
+    )
 
 
 def _apply_role_updates(
@@ -233,6 +273,7 @@ def load_config(
     allow_same_family: bool = False,
     repo_root: Path | None = None,
     environ: Mapping[str, str] | None = None,
+    is_catalog_priced: Callable[[str], bool] | None = None,
 ) -> AppConfig:
     root = (repo_root or _default_repo_root()).resolve()
     path = (config_path or (root / "config.yaml")).resolve()
@@ -265,6 +306,9 @@ def load_config(
     overlay_updates = _read_overlay_updates(profile_dir)
     roles = _merge_roles_with_overlay(
         roles, overlay_updates, allow_same_family=allow_same_family
+    )
+    assert_models_priced(
+        roles, pricing_overrides, is_catalog_priced=is_catalog_priced
     )
 
     return AppConfig(
