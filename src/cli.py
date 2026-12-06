@@ -23,7 +23,15 @@ from src.persist import atomic_write_text
 from src.profile_init import ProfileSpec, resolve_private_base, scaffold_profile
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
-from src.schemas import FeedbackSummary, MemoryLookupResult, MomentItem, RunState, TopicEntry
+from src.schemas import (
+    FeedbackSummary,
+    MemoryLookupResult,
+    MomentItem,
+    RunState,
+    TelemetrySummary,
+    TopicEntry,
+)
+from src.telemetry import summarize_telemetry
 from src.trace import TraceLedger
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -31,6 +39,8 @@ memory_app = typer.Typer(help="Memory bank inspection")
 app.add_typer(memory_app, name="memory")
 feedback_app = typer.Typer(help="Aggregate human review feedback")
 app.add_typer(feedback_app, name="feedback")
+telemetry_app = typer.Typer(help="Aggregate run telemetry from state + traces")
+app.add_typer(telemetry_app, name="telemetry")
 profile_app = typer.Typer(help="Private profile scaffolding")
 app.add_typer(profile_app, name="profile")
 console = Console()
@@ -465,6 +475,74 @@ def _proposals_table(summary: FeedbackSummary) -> Table:
     if not summary.proposals:
         table.add_row("(none)", "—", "—", "No tags met --min-count")
     return table
+
+
+def _status_table(summary: TelemetrySummary) -> Table:
+    table = Table(title="Status counts")
+    table.add_column("status")
+    table.add_column("count", justify="right")
+    for row in summary.status_counts:
+        table.add_row(row.tag, str(row.count))
+    if not summary.status_counts:
+        table.add_row("(none)", "0")
+    return table
+
+
+def _failure_mode_table(summary: TelemetrySummary) -> Table:
+    table = Table(title="Failure modes")
+    table.add_column("status")
+    table.add_column("count", justify="right")
+    for row in summary.failure_modes:
+        table.add_row(row.tag, str(row.count))
+    if not summary.failure_modes:
+        table.add_row("(none)", "0")
+    return table
+
+
+@telemetry_app.command("summary")
+def telemetry_summary_cmd(
+    profile: Optional[str] = typer.Option(
+        None,
+        "--profile",
+        help="Only include runs whose state.json profile matches",
+    ),
+    runs_dir: Optional[Path] = typer.Option(
+        None,
+        "--runs-dir",
+        help="Runs directory (default: <repo>/runs)",
+    ),
+) -> None:
+    """Aggregate pass rates, costs, and failure modes across runs."""
+    root = _repo_root()
+    target_runs = runs_dir if runs_dir is not None else root / "runs"
+    summary = summarize_telemetry(target_runs, profile=profile)
+    rate = (
+        f"{summary.terminal_pass_rate:.1%}"
+        if summary.terminal_pass_rate is not None
+        else "n/a"
+    )
+    console.print(
+        Panel(
+            (
+                f"runs_scanned={summary.runs_scanned}  "
+                f"profile={summary.profile_filter or '(all)'}  "
+                f"terminal_pass_rate={rate}  "
+                f"({summary.terminal_passes}/{summary.terminal_runs})  "
+                f"budget_usd={summary.total_budget_usd:.4f}  "
+                f"trace_usd={summary.total_trace_usd:.4f}  "
+                f"silent_cost0={summary.silent_cost_zero_runs}"
+            ),
+            title="Telemetry summary",
+        )
+    )
+    console.print(_status_table(summary))
+    console.print(_failure_mode_table(summary))
+    if summary.silent_cost_zero_run_ids:
+        console.print(
+            "[yellow]silent cost=0 runs "
+            f"(budget>0, traces all $0): {', '.join(summary.silent_cost_zero_run_ids)}"
+            "[/yellow]"
+        )
 
 
 @feedback_app.command("summary")

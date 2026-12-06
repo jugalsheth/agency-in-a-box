@@ -25,6 +25,7 @@ from src.schemas import (
     SourceItem,
     StoredProposal,
     TagCount,
+    TelemetrySummary,
     Tier0Result,
     Tier0Violation,
     Tier1Check,
@@ -268,6 +269,7 @@ def test_structured_output_schemas_are_strict_mode_safe() -> None:
         StoredProposal,
         ApplyResult,
         FeedbackSummary,
+        TelemetrySummary,
     ):
         assert issubclass(model, BaseModel)
         for name, field in model.model_fields.items():

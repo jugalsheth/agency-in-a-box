@@ -289,3 +289,17 @@ class FeedbackSummary(BaseModel):
     top_rationale_phrases: list[RationalePhrase]
     sample_diffs: list[DiffSample]
     proposals: list[RuleProposal]
+
+
+class TelemetrySummary(BaseModel):
+    profile_filter: str | None = None
+    runs_scanned: int
+    status_counts: list[TagCount]
+    failure_modes: list[TagCount]
+    terminal_runs: int
+    terminal_passes: int
+    terminal_pass_rate: float | None = None
+    total_budget_usd: float
+    total_trace_usd: float
+    silent_cost_zero_runs: int
+    silent_cost_zero_run_ids: list[str]
