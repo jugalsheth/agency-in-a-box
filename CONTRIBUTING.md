@@ -50,6 +50,7 @@ cd web && npm run lint && npm run typecheck
 - Never mix `tools` and `response_format` in one LLM call.
 - Feedback proposals (`agency feedback summary --write-proposals`) write under `$AGENCY_PRIVATE_DIR/feedback-proposals/` only; `agency feedback apply <id> --yes` mutates private brand/gatekeeper with a backup — never sample/`examples/`, never auto-apply.
 - Studio role edits write `roles.overlay.yaml` under the active profile dir (gitignored); never mutate shared repo `config.yaml`.
+- Cross-run costs/pass rates: `agency telemetry summary` (read-only over `runs/*/state.json` + `trace.jsonl`).
 - See [BUILD.md](BUILD.md) for full invariants; [README.md](README.md) is the 3-step front door; Studio notes in [web/README.md](web/README.md).
 
 ## Pull requests
