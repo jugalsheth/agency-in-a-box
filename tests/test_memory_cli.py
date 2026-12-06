@@ -11,10 +11,17 @@ AS_OF = "2026-04-05"
 
 
 def test_memory_status_help_exists() -> None:
-    result = CliRunner().invoke(app, ["memory", "status", "--help"])
+    import re
+
+    result = CliRunner().invoke(
+        app,
+        ["memory", "status", "--help"],
+        env={"COLUMNS": "120", "TERM": "dumb"},
+    )
     assert result.exit_code == 0
-    assert "--profile" in result.stdout
-    assert "--as-of" in result.stdout
+    help_text = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout or "")
+    assert "--profile" in help_text
+    assert "--as-of" in help_text
 
 
 def test_memory_status_renders_moments_and_topics(monkeypatch) -> None:

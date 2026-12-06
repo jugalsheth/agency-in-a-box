@@ -21,6 +21,10 @@ jobs:
       - name: Sync deps
         run: uv sync --frozen
       - name: Run offline unit tests
+        env:
+          COLUMNS: "120"
+          TERM: dumb
+          NO_COLOR: "1"
         run: uv run pytest
         # Never run live evals (evals/run_evals.py --live) in CI.
 
