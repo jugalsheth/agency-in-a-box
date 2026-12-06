@@ -273,6 +273,19 @@ def test_approve_sample_skips_memory_and_leaves_state_untouched(tmp_path: Path) 
     assert state.status == "APPROVED"
 
 
+def test_explicit_profile_arg_skips_memory_even_if_state_profile_differs(
+    tmp_path: Path,
+) -> None:
+    runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
+    before = (profile / "state" / "moments.json").read_bytes()
+    _seed(runs, "run_arg", "alpha beta", brief=_brief(allowed=["M2"]), profile="acme")
+
+    _review(runs, "run_arg", profile_dir=profile, profile="sample")
+
+    assert (profile / "state" / "moments.json").read_bytes() == before
+
+
 def test_edit_also_records_approval_memory(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     profile = _profile(tmp_path)
@@ -405,7 +418,10 @@ def test_review_explicit_profile_overrides_state(
         (sample_copy / "state" / "moments.json").read_text(encoding="utf-8")
     )
     sample_m2 = next(m for m in sample_moments if m["id"] == "M2")
-    assert sample_m2["use_count"] == 1
+    assert sample_m2["use_count"] == 0
+    assert (sample_copy / "state" / "topics.json").read_bytes() == (
+        SAMPLE / "state" / "topics.json"
+    ).read_bytes()
 
     brand_moments = json.loads((brand / "state" / "moments.json").read_text(encoding="utf-8"))
     brand_m2 = next(m for m in brand_moments if m["id"] == "M2")

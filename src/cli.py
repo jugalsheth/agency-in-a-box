@@ -313,6 +313,7 @@ def review_cmd(
         failure_tags=failure_tags,
         rule_commit_sha=current_rule_commit_sha(root),
         reviewed_at=datetime.now(timezone.utc),
+        profile=cfg.profile,
     )
     console.print(f"[bold]{run_id}[/bold] {action}")
 
