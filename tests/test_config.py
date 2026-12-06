@@ -458,7 +458,8 @@ def test_load_config_accepts_pricing_override_for_unpriced_catalog_model(
     assert "groq/openai/gpt-oss-20b" in cfg.pricing_overrides
 
 
-def test_shipped_config_models_priced_by_real_catalog() -> None:
+def test_shipped_config_loads_and_has_refreshed_groq_overrides() -> None:
+    """Sample load succeeds (real catalog) and Groq overrides match Dec 2026 Groq docs."""
     cfg = load_config(profile="sample", repo_root=REPO_ROOT, environ={})
     assert cfg.roles["gate_judge"].model == "groq/openai/gpt-oss-120b"
     rates = cfg.pricing_overrides
