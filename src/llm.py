@@ -13,7 +13,7 @@ from litellm.exceptions import BadRequestError, RateLimitError, ServiceUnavailab
 from pydantic import BaseModel, ValidationError
 
 from src.config import AppConfig, RoleConfig
-from src.trace import TraceLedger, TraceRecord
+from src.trace import CostSource, TraceLedger, TraceRecord
 
 # Pydantic model_validate_json() is the sole schema validator so fields with
 # default / default_factory (e.g. ContentBrief.allowed_moment_ids) are not
@@ -24,6 +24,18 @@ litellm.suppress_debug_info = True  # silence "Give Feedback / Get Help" banners
 
 _RETRYABLE = (RateLimitError, ServiceUnavailableError)
 _MAX_ATTEMPTS_PER_MODEL = 3
+
+
+def model_has_litellm_price(model: str) -> bool:
+    """True if LiteLLM's catalog has token prices for ``model``."""
+    try:
+        info = litellm.get_model_info(model)
+    except Exception:
+        return False
+    return any(
+        _positive_float(info.get(key)) > 0.0
+        for key in ("input_cost_per_token", "output_cost_per_token")
+    )
 
 
 def _is_json_validate_failed(exc: BaseException) -> bool:
@@ -58,6 +70,23 @@ def _backoff_delay(attempt: int, *, rate_limit: bool = False) -> float:
     # Rate limits: 2s, 4s, 8s; other retryables: 1s, 2s, 4s (+ small jitter).
     base = 2 ** (attempt + 1) if rate_limit else 2**attempt
     return base + random.uniform(0, 0.25)
+
+
+def _warn_unresolved_cost(model: str, total_tokens: int) -> None:
+    print(
+        f"warning: unresolved cost model={model} tokens={total_tokens} "
+        "usd=0.0 source=unknown "
+        "(add pricing_overrides for this model in config.yaml)",
+        file=sys.stderr,
+    )
+
+
+def _positive_float(value: Any) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return number if number > 0.0 else 0.0
 
 
 @dataclass(frozen=True)
@@ -124,6 +153,7 @@ class ModelClient:
         sleep: Callable[[float], None] = time.sleep,
         completion_fn: Callable[..., Any] | None = None,
         cost_fn: Callable[..., float] | None = None,
+        cost_per_token_fn: Callable[..., tuple[float, float]] | None = None,
     ) -> None:
         self._config = config
         self._run_id = run_id
@@ -131,6 +161,7 @@ class ModelClient:
         self._sleep = sleep
         self._completion_fn = completion_fn or litellm.completion
         self._cost_fn = cost_fn or litellm.completion_cost
+        self._cost_per_token_fn = cost_per_token_fn or litellm.cost_per_token
 
     def complete(
         self,
@@ -165,7 +196,7 @@ class ModelClient:
             output_tokens = _usage_field(usage, "completion_tokens")
             cached_tokens = _nested_usage(usage, "prompt_tokens_details", "cached_tokens")
             thinking_tokens = _nested_usage(usage, "completion_tokens_details", "reasoning_tokens")
-            usd_cost = self._safe_cost(
+            usd_cost, cost_source = self._resolve_cost(
                 raw,
                 model=model_used,
                 prompt_tokens=input_tokens,
@@ -188,6 +219,7 @@ class ModelClient:
                             thinking_tokens=thinking_tokens,
                             output_tokens=output_tokens,
                             usd_cost=usd_cost,
+                            cost_source=cost_source,
                             latency_ms=latency_ms,
                             ok=False,
                             error=str(exc),
@@ -217,6 +249,7 @@ class ModelClient:
                 thinking_tokens=thinking_tokens,
                 output_tokens=output_tokens,
                 usd_cost=usd_cost,
+                cost_source=cost_source,
                 latency_ms=latency_ms,
                 ok=True,
                 error=None,
@@ -273,6 +306,7 @@ class ModelClient:
                             thinking_tokens=0,
                             output_tokens=0,
                             usd_cost=0.0,
+                            cost_source="error",
                             latency_ms=latency_ms,
                             ok=False,
                             error=str(exc),
@@ -296,6 +330,7 @@ class ModelClient:
                             thinking_tokens=0,
                             output_tokens=0,
                             usd_cost=0.0,
+                            cost_source="error",
                             latency_ms=latency_ms,
                             ok=False,
                             error=str(exc),
@@ -332,20 +367,62 @@ class ModelClient:
             kwargs["response_format"] = response_format
         return self._completion_fn(**kwargs)
 
-    def _safe_cost(
+    def _resolve_cost(
         self,
         response: Any,
         *,
         model: str,
         prompt_tokens: int,
         completion_tokens: int,
+    ) -> tuple[float, CostSource | None]:
+        """Resolve USD cost via an estimate chain; return ``(usd, source)``.
+
+        Chain: ``completion_cost`` -> ``cost_per_token`` -> ``pricing_overrides``.
+        If nothing yields a positive value while tokens were used, warn on stderr
+        and return ``(0.0, "unknown")``. Zero tokens with zero cost returns
+        ``(0.0, None)`` (nothing to price) and does not warn.
+        """
+        cost = self._litellm_cost(response, model=model)
+        if cost > 0.0:
+            return cost, "litellm"
+        cost = self._cost_per_token(
+            model=model, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens
+        )
+        if cost > 0.0:
+            return cost, "cost_per_token"
+        cost = self._override_cost(
+            model=model, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens
+        )
+        if cost > 0.0:
+            return cost, "override"
+        total_tokens = prompt_tokens + completion_tokens
+        if total_tokens <= 0:
+            return 0.0, None
+        _warn_unresolved_cost(model, total_tokens)
+        return 0.0, "unknown"
+
+    def _litellm_cost(self, response: Any, *, model: str) -> float:
+        try:
+            return _positive_float(self._cost_fn(completion_response=response, model=model))
+        except Exception:
+            return 0.0
+
+    def _cost_per_token(
+        self, *, model: str, prompt_tokens: int, completion_tokens: int
     ) -> float:
         try:
-            cost = float(self._cost_fn(completion_response=response))
+            prompt_cost, completion_cost = self._cost_per_token_fn(
+                model=model,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+            )
         except Exception:
-            cost = 0.0
-        if cost > 0.0:
-            return cost
+            return 0.0
+        return _positive_float(prompt_cost) + _positive_float(completion_cost)
+
+    def _override_cost(
+        self, *, model: str, prompt_tokens: int, completion_tokens: int
+    ) -> float:
         rates = self._config.pricing_overrides.get(model)
         if rates is None:
             return 0.0
@@ -368,6 +445,7 @@ class ModelClient:
         latency_ms: int,
         ok: bool,
         error: str | None,
+        cost_source: CostSource | None = None,
     ) -> None:
         self._ledger.append(
             TraceRecord(
@@ -385,5 +463,6 @@ class ModelClient:
                 latency_ms=latency_ms,
                 ok=ok,
                 error=error,
+                cost_source=cost_source,
             )
         )

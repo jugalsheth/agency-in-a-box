@@ -530,7 +530,8 @@ def telemetry_summary_cmd(
                 f"({summary.terminal_passes}/{summary.terminal_runs})  "
                 f"budget_usd={summary.total_budget_usd:.4f}  "
                 f"trace_usd={summary.total_trace_usd:.4f}  "
-                f"silent_cost0={summary.silent_cost_zero_runs}"
+                f"silent_cost0={summary.silent_cost_zero_runs}  "
+                f"undercounted_calls={summary.undercounted_cost_calls}"
             ),
             title="Telemetry summary",
         )
@@ -541,6 +542,13 @@ def telemetry_summary_cmd(
         console.print(
             "[yellow]silent cost=0 runs "
             f"(budget>0, traces all $0): {', '.join(summary.silent_cost_zero_run_ids)}"
+            "[/yellow]"
+        )
+    if summary.undercounted_cost_run_ids:
+        console.print(
+            "[yellow]undercounted cost runs "
+            "(ok calls with tokens but $0): "
+            f"{', '.join(summary.undercounted_cost_run_ids)}"
             "[/yellow]"
         )
 

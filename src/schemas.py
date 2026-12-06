@@ -303,3 +303,5 @@ class TelemetrySummary(BaseModel):
     total_trace_usd: float
     silent_cost_zero_runs: int
     silent_cost_zero_run_ids: list[str]
+    undercounted_cost_calls: int
+    undercounted_cost_run_ids: list[str]

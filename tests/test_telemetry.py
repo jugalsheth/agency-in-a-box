@@ -39,7 +39,14 @@ def _state(
     (run_dir / "state.json").write_text(state.model_dump_json(), encoding="utf-8")
 
 
-def _trace(runs: Path, run_id: str, *, costs: list[float], ok: bool = True) -> None:
+def _trace(
+    runs: Path,
+    run_id: str,
+    *,
+    costs: list[float],
+    ok: bool = True,
+    cost_source: str | None = None,
+) -> None:
     path = runs / run_id / "trace.jsonl"
     lines: list[str] = []
     for i, cost in enumerate(costs):
@@ -58,6 +65,7 @@ def _trace(runs: Path, run_id: str, *, costs: list[float], ok: bool = True) -> N
             latency_ms=100,
             ok=ok,
             error=None if ok else "boom",
+            cost_source=cost_source,  # type: ignore[arg-type]
         )
         lines.append(rec.model_dump_json())
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -72,6 +80,8 @@ def test_empty_runs_dir(tmp_path: Path) -> None:
     assert summary.total_budget_usd == 0.0
     assert summary.total_trace_usd == 0.0
     assert summary.silent_cost_zero_runs == 0
+    assert summary.undercounted_cost_calls == 0
+    assert summary.undercounted_cost_run_ids == []
     assert summary.terminal_pass_rate is None
 
 
@@ -114,6 +124,62 @@ def test_cost_rollup_and_silent_zero(tmp_path: Path) -> None:
     assert summary.total_trace_usd == pytest.approx(0.05)
     assert summary.silent_cost_zero_runs == 1
     assert "silent" in summary.silent_cost_zero_run_ids
+    # ok traces with tokens and $0 are also undercounted calls.
+    assert summary.undercounted_cost_calls == 2
+    assert summary.undercounted_cost_run_ids == ["silent"]
+
+
+def test_undercounted_when_budget_and_trace_both_zero(tmp_path: Path) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    # Coupled zeros: _resolve_cost left cost unresolved, so budget and traces both say $0.
+    _state(runs, "coupled", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "coupled", costs=[0.0, 0.01, 0.0])
+    _state(runs, "clean", status="PASSED_GATE", usd=0.03)
+    _trace(runs, "clean", costs=[0.01, 0.02])
+
+    summary = summarize_telemetry(runs)
+    assert summary.silent_cost_zero_runs == 0
+    assert summary.undercounted_cost_calls == 2
+    assert summary.undercounted_cost_run_ids == ["coupled"]
+
+
+def test_undercount_flags_unknown_cost_source(tmp_path: Path) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    _state(runs, "unk", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "unk", costs=[0.0], cost_source="unknown")
+
+    summary = summarize_telemetry(runs)
+    assert summary.undercounted_cost_calls == 1
+    assert summary.undercounted_cost_run_ids == ["unk"]
+
+
+@pytest.mark.parametrize("source", ["override", "litellm", "cost_per_token", "error"])
+def test_undercount_ignores_resolved_cost_sources(tmp_path: Path, source: str) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    _state(runs, "deliberate", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "deliberate", costs=[0.0], cost_source=source)
+
+    summary = summarize_telemetry(runs)
+    assert summary.undercounted_cost_calls == 0
+    assert summary.undercounted_cost_run_ids == []
+
+
+def test_undercount_ignores_failed_calls(tmp_path: Path) -> None:
+    from src.telemetry import summarize_telemetry
+
+    runs = tmp_path / "runs"
+    _state(runs, "failed", status="FAILED_BUDGET", usd=0.0)
+    _trace(runs, "failed", costs=[0.0], ok=False)
+
+    summary = summarize_telemetry(runs)
+    assert summary.undercounted_cost_calls == 0
+    assert summary.undercounted_cost_run_ids == []
 
 
 def test_profile_filter(tmp_path: Path) -> None:
@@ -151,3 +217,22 @@ def test_cli_telemetry_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert "PASSED_GATE" in blob
     assert "FAILED_CIRCUIT_BREAKER" in blob
     assert "Telemetry" in blob or "telemetry" in blob.lower()
+
+
+def test_cli_telemetry_summary_shows_undercounted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = tmp_path / "runs"
+    _state(runs, "coupled", status="PASSED_GATE", usd=0.0)
+    _trace(runs, "coupled", costs=[0.0])
+    monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
+
+    result = CliRunner().invoke(
+        app,
+        ["telemetry", "summary", "--runs-dir", str(runs)],
+        env={"COLUMNS": "200", "TERM": "dumb"},
+    )
+    blob = (result.stdout or "") + (result.stderr or "")
+    assert result.exit_code == 0, blob
+    assert "undercounted_calls=1" in blob
+    assert "coupled" in blob
