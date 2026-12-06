@@ -210,20 +210,38 @@ def _copy_repo_config(tmp_path: Path) -> Path:
     return path
 
 
-def test_save_role_overrides_patches_model_and_effort(tmp_path: Path) -> None:
-    path = _copy_repo_config(tmp_path)
-    before = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
-    other_effort = "high" if before.roles["drafter"].reasoning_effort != "high" else "low"
+def _repo_with_sample(tmp_path: Path) -> tuple[Path, Path, Path]:
+    """Return (repo_root, config_path, sample_profile_dir)."""
+    import shutil
 
-    save_role_overrides(
-        path,
+    root = tmp_path / "repo"
+    root.mkdir()
+    path = _copy_repo_config(root)
+    examples = root / "examples" / "sample-creator"
+    shutil.copytree(REPO_ROOT / "examples" / "sample-creator", examples)
+    return root, path, examples
+
+
+def test_save_role_overrides_writes_overlay_not_shared_config(tmp_path: Path) -> None:
+    root, path, profile_dir = _repo_with_sample(tmp_path)
+    before = load_config(profile="sample", repo_root=root, config_path=path, environ={})
+    other_effort = "high" if before.roles["drafter"].reasoning_effort != "high" else "low"
+    shared_before = path.read_bytes()
+
+    overlay_path = save_role_overrides(
         {
             "drafter": {"reasoning_effort": other_effort},
             "gate_judge": {"model": "other-family/judge-model"},
         },
+        profile_dir=profile_dir,
+        base_config_path=path,
     )
 
-    after = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    assert overlay_path == profile_dir / "roles.overlay.yaml"
+    assert overlay_path.is_file()
+    assert path.read_bytes() == shared_before
+
+    after = load_config(profile="sample", repo_root=root, config_path=path, environ={})
     assert after.roles["drafter"].reasoning_effort == other_effort
     assert after.roles["gate_judge"].model == "other-family/judge-model"
     assert after.roles["drafter"].model == before.roles["drafter"].model
@@ -231,54 +249,121 @@ def test_save_role_overrides_patches_model_and_effort(tmp_path: Path) -> None:
     assert after.budgets == before.budgets
 
 
+def test_load_config_merges_existing_overlay(tmp_path: Path) -> None:
+    root, path, profile_dir = _repo_with_sample(tmp_path)
+    (profile_dir / "roles.overlay.yaml").write_text(
+        "roles:\n  drafter:\n    reasoning_effort: high\n",
+        encoding="utf-8",
+    )
+    cfg = load_config(profile="sample", repo_root=root, config_path=path, environ={})
+    assert cfg.roles["drafter"].reasoning_effort == "high"
+
+
+def test_private_overlay_does_not_affect_sample(tmp_path: Path) -> None:
+    import shutil
+
+    root, path, _sample = _repo_with_sample(tmp_path)
+    private = tmp_path / "private-agency"
+    acme = private / "profiles" / "acme"
+    shutil.copytree(REPO_ROOT / "examples" / "sample-creator", acme)
+
+    save_role_overrides(
+        {"drafter": {"reasoning_effort": "high"}},
+        profile_dir=acme,
+        base_config_path=path,
+    )
+    base_effort = yaml.safe_load(path.read_text(encoding="utf-8"))["roles"]["drafter"][
+        "reasoning_effort"
+    ]
+    sample = load_config(profile="sample", repo_root=root, config_path=path, environ={})
+    private_cfg = load_config(
+        profile="acme",
+        repo_root=root,
+        config_path=path,
+        environ={"AGENCY_PRIVATE_DIR": str(private)},
+    )
+    assert sample.roles["drafter"].reasoning_effort == base_effort
+    assert private_cfg.roles["drafter"].reasoning_effort == "high"
+
+
 def test_save_role_overrides_ignores_non_patchable_keys(tmp_path: Path) -> None:
-    path = _copy_repo_config(tmp_path)
-    before = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    root, path, profile_dir = _repo_with_sample(tmp_path)
+    before = load_config(profile="sample", repo_root=root, config_path=path, environ={})
 
-    save_role_overrides(path, {"drafter": {"max_tokens": "1", "temperature": "9"}})
+    save_role_overrides(
+        {"drafter": {"max_tokens": "1", "temperature": "9"}},
+        profile_dir=profile_dir,
+        base_config_path=path,
+    )
 
-    after = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    after = load_config(profile="sample", repo_root=root, config_path=path, environ={})
     assert after.roles["drafter"] == before.roles["drafter"]
 
 
-def test_save_role_overrides_same_family_rejected_leaves_file_unchanged(
+def test_save_role_overrides_same_family_rejected_leaves_overlay_unchanged(
     tmp_path: Path,
 ) -> None:
-    path = _copy_repo_config(tmp_path)
-    cfg = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    root, path, profile_dir = _repo_with_sample(tmp_path)
+    cfg = load_config(profile="sample", repo_root=root, config_path=path, environ={})
     drafter_family = cfg.roles["drafter"].model.split("/", 1)[0]
-    original = path.read_bytes()
+    overlay = profile_dir / "roles.overlay.yaml"
+    shared_before = path.read_bytes()
 
     with pytest.raises(ValueError, match="family"):
-        save_role_overrides(path, {"gate_judge": {"model": f"{drafter_family}/clash"}})
+        save_role_overrides(
+            {"gate_judge": {"model": f"{drafter_family}/clash"}},
+            profile_dir=profile_dir,
+            base_config_path=path,
+        )
 
-    assert path.read_bytes() == original
+    assert path.read_bytes() == shared_before
+    assert not overlay.exists()
 
 
 def test_save_role_overrides_allow_same_family_writes(tmp_path: Path) -> None:
-    path = _copy_repo_config(tmp_path)
-    cfg = load_config(profile="sample", repo_root=REPO_ROOT, config_path=path)
+    root, path, profile_dir = _repo_with_sample(tmp_path)
+    cfg = load_config(profile="sample", repo_root=root, config_path=path, environ={})
     drafter_family = cfg.roles["drafter"].model.split("/", 1)[0]
     same = f"{drafter_family}/clash"
 
-    save_role_overrides(path, {"gate_judge": {"model": same}}, allow_same_family=True)
+    save_role_overrides(
+        {"gate_judge": {"model": same}},
+        profile_dir=profile_dir,
+        base_config_path=path,
+        allow_same_family=True,
+    )
 
     after = load_config(
-        profile="sample", repo_root=REPO_ROOT, config_path=path, allow_same_family=True
+        profile="sample",
+        repo_root=root,
+        config_path=path,
+        environ={},
+        allow_same_family=True,
     )
     assert after.roles["gate_judge"].model == same
 
 
-def test_save_role_overrides_invalid_effort_or_unknown_role_leaves_file_unchanged(
+def test_save_role_overrides_invalid_effort_or_unknown_role_leaves_files_unchanged(
     tmp_path: Path,
 ) -> None:
-    path = _copy_repo_config(tmp_path)
-    original = path.read_bytes()
+    root, path, profile_dir = _repo_with_sample(tmp_path)
+    shared_before = path.read_bytes()
+    overlay = profile_dir / "roles.overlay.yaml"
 
     with pytest.raises(ValueError):
-        save_role_overrides(path, {"drafter": {"reasoning_effort": "extreme"}})
-    assert path.read_bytes() == original
+        save_role_overrides(
+            {"drafter": {"reasoning_effort": "extreme"}},
+            profile_dir=profile_dir,
+            base_config_path=path,
+        )
+    assert path.read_bytes() == shared_before
+    assert not overlay.exists()
 
     with pytest.raises(ValueError, match="nope"):
-        save_role_overrides(path, {"nope": {"model": "x/y"}})
-    assert path.read_bytes() == original
+        save_role_overrides(
+            {"nope": {"model": "x/y"}},
+            profile_dir=profile_dir,
+            base_config_path=path,
+        )
+    assert path.read_bytes() == shared_before
+    assert not overlay.exists()
