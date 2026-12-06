@@ -185,6 +185,8 @@ def _record_approval_memory(
     profile_dir: Path,
     reviewed_at: datetime,
 ) -> None:
+    if state.profile == "sample":
+        return
     if state.brief is None:
         return
     MemoryStore(profile_dir).record_approval(

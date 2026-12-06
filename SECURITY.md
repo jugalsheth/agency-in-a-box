@@ -17,7 +17,7 @@ Each run is capped by the `budgets` section of `config.yaml`: rounds, tokens, pe
 
 Approving a draft records a human decision and a SHA-256 manifest of the final copy. The harness never posts to, sends to, or authenticates against any social or publishing API. Publishing is always a manual step you do yourself.
 
-Note: approving the in-repo `sample` profile writes to tracked files under `examples/sample-creator/state/`. Restore with `git checkout -- examples/`.
+Note: approving the in-repo `sample` profile skips memory writes, so it does not modify tracked files under `examples/sample-creator/state/`. Decisions and manifests are still written under `runs/`. Avoid casually editing other tracked paths under `examples/`.
 
 ## Private data isolation
 

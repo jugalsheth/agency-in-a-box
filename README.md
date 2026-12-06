@@ -6,7 +6,7 @@ Provider-agnostic, eval-tested, human-gated personal AI content agency harness.
 
 > **Security:** Do not expose the API publicly without auth — it has none and is for localhost use only. See [SECURITY.md](SECURITY.md). Approve in the UI is not social publishing.
 
-> **Warning — sample profile:** approving a `sample` draft mutates tracked files in `examples/sample-creator/state/*`. Restore them with `git checkout -- examples/` before committing.
+> **Note — sample profile:** approving a `sample` draft no longer mutates `examples/sample-creator/state/` (memory writes are skipped for `sample`); approvals, feedback, and manifests still write under `runs/`. Other tracked paths under `examples/` should still not be casually edited.
 
 ## Quickstart (3 steps)
 
