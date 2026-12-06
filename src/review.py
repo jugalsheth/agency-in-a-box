@@ -85,6 +85,7 @@ def apply_review(
     failure_tags: list[str] | None = None,
     rule_commit_sha: str,
     reviewed_at: datetime,
+    profile: str | None = None,
 ) -> HumanFeedback:
     state = _load_state(runs_dir, run_id)
     _require_passed(state)
@@ -94,7 +95,14 @@ def apply_review(
     feedback = _feedback(run_id, action, cleaned, tags, state, approved, reviewed_at)
     _write_model(runs_dir / run_id / "human_feedback.json", feedback)
     _persist_decision(
-        state, action, approved, runs_dir, profile_dir, rule_commit_sha, reviewed_at
+        state,
+        action,
+        approved,
+        runs_dir,
+        profile_dir,
+        rule_commit_sha,
+        reviewed_at,
+        profile or state.profile,
     )
     return feedback
 
@@ -184,7 +192,10 @@ def _record_approval_memory(
     *,
     profile_dir: Path,
     reviewed_at: datetime,
+    profile: str,
 ) -> None:
+    if profile == "sample":
+        return
     if state.brief is None:
         return
     MemoryStore(profile_dir).record_approval(
@@ -204,6 +215,7 @@ def _persist_decision(
     profile_dir: Path,
     rule_commit_sha: str,
     reviewed_at: datetime,
+    profile: str,
 ) -> None:
     if action == "reject":
         state.status = "REJECTED"
@@ -218,7 +230,9 @@ def _persist_decision(
             approved_at=reviewed_at,
         )
         state.status = "APPROVED"
-        _record_approval_memory(state, profile_dir=profile_dir, reviewed_at=reviewed_at)
+        _record_approval_memory(
+            state, profile_dir=profile_dir, reviewed_at=reviewed_at, profile=profile
+        )
     state.updated_at = reviewed_at
     _write_model(runs_dir / state.run_id / "state.json", state)
 

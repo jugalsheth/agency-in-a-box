@@ -1,5 +1,7 @@
 # AGENCY-IN-A-BOX — Cursor Build Spec (v2)
 
+> **Historical document.** This is the original Phase-1 build spec (plain files, CLI only). The shipped surface now also includes `api/` (FastAPI) and `web/` (Next.js Studio); statements below such as "no web server, no UI framework" describe Phase 1 only. For current behavior see [README.md](README.md), [web/README.md](web/README.md), and [CONTRIBUTING.md](CONTRIBUTING.md). The invariants in Section 1 still apply.
+
 > **Instructions for Cursor / AI Coding Agent**
 > Read this entire specification before writing code. Build strictly **one vertical slice at a time** in the order defined in Section 6.
 > - **Plan first:** Before modifying files for any slice, propose the exact file list and test cases.

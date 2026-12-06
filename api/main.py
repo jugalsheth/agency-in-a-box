@@ -366,6 +366,7 @@ def review_run(
             failure_tags=body.failure_tags,
             rule_commit_sha=current_rule_commit_sha(repo_root),
             reviewed_at=_utc_now(),
+            profile=cfg.profile,
         )
     except (ValueError, OSError) as exc:
         raise _bad_request(exc) from exc

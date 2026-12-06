@@ -232,7 +232,7 @@ def test_approve_writes_memory_on_tmp_profile_not_repo(tmp_path: Path) -> None:
     before_moments = json.loads((SAMPLE / "state" / "moments.json").read_text())
     before_topics = json.loads((SAMPLE / "state" / "topics.json").read_text())
     draft = "alpha beta"
-    _seed(runs, "run_mem_ok", draft, brief=_brief(allowed=["M2"]))
+    _seed(runs, "run_mem_ok", draft, brief=_brief(allowed=["M2"]), profile="private")
 
     _review(runs, "run_mem_ok", profile_dir=profile)
 
@@ -247,10 +247,49 @@ def test_approve_writes_memory_on_tmp_profile_not_repo(tmp_path: Path) -> None:
     assert json.loads((SAMPLE / "state" / "topics.json").read_text()) == before_topics
 
 
+def test_approve_sample_skips_memory_and_leaves_state_untouched(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
+    before_m = (profile / "state" / "moments.json").read_bytes()
+    before_t = (profile / "state" / "topics.json").read_bytes()
+    repo_m = (SAMPLE / "state" / "moments.json").read_bytes()
+    repo_t = (SAMPLE / "state" / "topics.json").read_bytes()
+    draft = "alpha beta"
+    _seed(runs, "run_sample", draft, brief=_brief(allowed=["M2"]), profile="sample")
+
+    feedback = _review(runs, "run_sample", profile_dir=profile)
+
+    assert (profile / "state" / "moments.json").read_bytes() == before_m
+    assert (profile / "state" / "topics.json").read_bytes() == before_t
+    assert (SAMPLE / "state" / "moments.json").read_bytes() == repo_m
+    assert (SAMPLE / "state" / "topics.json").read_bytes() == repo_t
+    assert feedback.verdict == "approved"
+    assert (runs / "run_sample" / "human_feedback.json").exists()
+    manifest = load_approval_manifest("run_sample", runs_dir=runs)
+    assert manifest.normalized_sha256 == content_sha256(draft)
+    state = RunState.model_validate_json(
+        (runs / "run_sample" / "state.json").read_text(encoding="utf-8")
+    )
+    assert state.status == "APPROVED"
+
+
+def test_explicit_profile_arg_skips_memory_even_if_state_profile_differs(
+    tmp_path: Path,
+) -> None:
+    runs = tmp_path / "runs"
+    profile = _profile(tmp_path)
+    before = (profile / "state" / "moments.json").read_bytes()
+    _seed(runs, "run_arg", "alpha beta", brief=_brief(allowed=["M2"]), profile="acme")
+
+    _review(runs, "run_arg", profile_dir=profile, profile="sample")
+
+    assert (profile / "state" / "moments.json").read_bytes() == before
+
+
 def test_edit_also_records_approval_memory(tmp_path: Path) -> None:
     runs = tmp_path / "runs"
     profile = _profile(tmp_path)
-    _seed(runs, "run_mem_edit", "alpha beta", brief=_brief(allowed=["M2"]))
+    _seed(runs, "run_mem_edit", "alpha beta", brief=_brief(allowed=["M2"]), profile="private")
 
     _review(
         runs,
@@ -379,7 +418,10 @@ def test_review_explicit_profile_overrides_state(
         (sample_copy / "state" / "moments.json").read_text(encoding="utf-8")
     )
     sample_m2 = next(m for m in sample_moments if m["id"] == "M2")
-    assert sample_m2["use_count"] == 1
+    assert sample_m2["use_count"] == 0
+    assert (sample_copy / "state" / "topics.json").read_bytes() == (
+        SAMPLE / "state" / "topics.json"
+    ).read_bytes()
 
     brand_moments = json.loads((brand / "state" / "moments.json").read_text(encoding="utf-8"))
     brand_m2 = next(m for m in brand_moments if m["id"] == "M2")
