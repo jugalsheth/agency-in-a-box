@@ -390,6 +390,7 @@ def test_cli_run_resume_and_replay_from_options_exist() -> None:
     assert "--as-of" in help_text
     assert "--url" in help_text
     assert "--text-file" in help_text
+    assert "--pack" in help_text
 
 
 def test_duplicate_topic_stops_before_any_llm_calls(tmp_path: Path) -> None:

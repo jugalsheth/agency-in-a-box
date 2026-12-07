@@ -120,6 +120,7 @@ class AgencyLoop:
         self._research_records: list[SourceRecord] = []
         self._source_urls: list[str] = []
         self._text_blobs: list[str] = []
+        self._build_pack = False
 
     def start(
         self,
@@ -130,12 +131,14 @@ class AgencyLoop:
         force: bool = False,
         urls: list[str] | None = None,
         text_blobs: list[str] | None = None,
+        build_pack: bool = False,
     ) -> RunState:
         rid = run_id or f"run_{uuid.uuid4().hex[:12]}"
         now = _utc_now()
         effective_as_of = as_of or now.date()
         self._source_urls = list(urls or [])
         self._text_blobs = list(text_blobs or [])
+        self._build_pack = build_pack
         state = RunState(
             run_id=rid,
             profile=self._config.profile,
@@ -428,7 +431,10 @@ class AgencyLoop:
         state = self._set_status(state, "GATED")
 
         if gate.passed:
-            return self._set_status(state, "PASSED_GATE")
+            state = self._set_status(state, "PASSED_GATE")
+            if self._build_pack:
+                self._assemble_pack(state)
+            return state
 
         if len(state.attempts) >= 2:
             prev = state.attempts[-2].gate
@@ -494,6 +500,17 @@ class AgencyLoop:
     def _fail(self, state: RunState, status: RunStatus, reason: str) -> RunState:
         state.termination_reason = reason
         return self._set_status(state, status)
+
+    def _assemble_pack(self, state: RunState) -> None:
+        from src.pack import assemble_pack
+
+        assemble_pack(
+            state,
+            profile_dir=self._config.profile_dir,
+            runs_dir=self._runs_dir,
+            client=self._client,
+            primary_usd=0.0,
+        )
 
     def _run_dir(self, run_id: str) -> Path:
         return self._runs_dir / run_id

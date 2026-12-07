@@ -147,16 +147,19 @@ def _mock_start(
         force: bool = False,
         urls: list[str] | None = None,
         text_blobs: list[str] | None = None,
+        build_pack: bool = False,
     ) -> RunState:
         state = _state(run_id or "run_mock", status=status, draft="mock draft")
         state.raw_prompt = raw_prompt
         _write_state(runs, state)
         fake_start.last_urls = list(urls or [])  # type: ignore[attr-defined]
         fake_start.last_text_blobs = list(text_blobs or [])  # type: ignore[attr-defined]
+        fake_start.last_build_pack = build_pack  # type: ignore[attr-defined]
         return state
 
     fake_start.last_urls = []  # type: ignore[attr-defined]
     fake_start.last_text_blobs = []  # type: ignore[attr-defined]
+    fake_start.last_build_pack = False  # type: ignore[attr-defined]
     monkeypatch.setattr(AgencyLoop, "start", fake_start)
     return None
 
