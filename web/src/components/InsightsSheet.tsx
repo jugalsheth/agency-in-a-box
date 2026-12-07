@@ -2,12 +2,23 @@
 
 import { SoftSheet } from "./SoftSheet";
 import { CopyButton } from "./CopyButton";
-import type { RunDetail } from "@/lib/types";
+import { surfaceLabel } from "@/lib/journey";
+import type { PackView, RunDetail, RunSummary } from "@/lib/types";
+
+export interface PackAcceptanceStats {
+  acceptedPacks: number;
+  totalPacks: number;
+  costPerAccepted: number | null;
+  bySurface: { format: string; ok: number; failed: number }[];
+}
 
 interface InsightsSheetProps {
   open: boolean;
   onClose: () => void;
   detail: RunDetail | null;
+  pack: PackView | null;
+  runs: RunSummary[];
+  packStats: PackAcceptanceStats | null;
   onNotify: (message: string) => void;
 }
 
@@ -20,13 +31,24 @@ function diffLineClass(line: string): string {
   return "";
 }
 
-export function InsightsSheet({ open, onClose, detail, onNotify }: InsightsSheetProps) {
+export function InsightsSheet({
+  open,
+  onClose,
+  detail,
+  pack,
+  runs,
+  packStats,
+  onNotify,
+}: InsightsSheetProps) {
   const attempts = detail?.state.attempts ?? [];
   const latest = attempts.length > 0 ? attempts[attempts.length - 1] : null;
   const judge = latest?.gate.tier2 ?? null;
   const budget = detail?.state.budget;
   const draft =
     detail?.final_draft ?? detail?.state.final_draft ?? latest?.text ?? "";
+  const accepted = runs.filter((r) => r.status === "APPROVED").length;
+  const acceptanceRate =
+    runs.length > 0 ? Math.round((accepted / runs.length) * 100) : null;
 
   return (
     <SoftSheet open={open} title="Insights" onClose={onClose}>
@@ -48,6 +70,54 @@ export function InsightsSheet({ open, onClose, detail, onNotify }: InsightsSheet
               onNotify={onNotify}
             />
           </div>
+
+          <div className="panel">
+            <div className="section-label" style={{ marginBottom: 8 }}>
+              Pack acceptance
+            </div>
+            <div className="mono panel-muted" style={{ display: "grid", gap: 4 }}>
+              <span>
+                Acceptance {acceptanceRate !== null ? `${acceptanceRate}%` : "—"}
+                {" · "}
+                {accepted}/{runs.length} kept
+              </span>
+              {packStats?.costPerAccepted !== null && packStats?.costPerAccepted !== undefined ? (
+                <span>
+                  ${packStats.costPerAccepted.toFixed(4)} per accepted pack
+                  {packStats.acceptedPacks > 0
+                    ? ` (${packStats.acceptedPacks} packs)`
+                    : ""}
+                </span>
+              ) : (
+                <span>Cost per accepted pack — awaiting pack cost data</span>
+              )}
+              {packStats?.bySurface.map((row) => (
+                <span key={row.format}>
+                  {surfaceLabel(row.format)}: {row.ok} ok
+                  {row.failed ? ` · ${row.failed} failed` : ""}
+                </span>
+              ))}
+            </div>
+            <p className="panel-muted" style={{ margin: "8px 0 0", fontSize: "var(--text-xs)" }}>
+              Hook / outcome table arrives with Slice F.
+            </p>
+          </div>
+
+          {pack ? (
+            <div className="panel">
+              <div className="section-label" style={{ marginBottom: 8 }}>
+                This pack
+              </div>
+              <div className="mono panel-muted" style={{ display: "grid", gap: 4 }}>
+                <span>
+                  Status {pack.status} · ${pack.costs.total_usd.toFixed(4)}
+                </span>
+                {pack.costs.by_surface.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div className="panel">
             <div className="section-label" style={{ marginBottom: 8 }}>

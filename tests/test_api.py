@@ -148,6 +148,8 @@ def _mock_start(
         urls: list[str] | None = None,
         text_blobs: list[str] | None = None,
         build_pack: bool = False,
+        formats: list[str] | None = None,
+        quality: str = "standard",
     ) -> RunState:
         state = _state(run_id or "run_mock", status=status, draft="mock draft")
         state.raw_prompt = raw_prompt
@@ -155,11 +157,15 @@ def _mock_start(
         fake_start.last_urls = list(urls or [])  # type: ignore[attr-defined]
         fake_start.last_text_blobs = list(text_blobs or [])  # type: ignore[attr-defined]
         fake_start.last_build_pack = build_pack  # type: ignore[attr-defined]
+        fake_start.last_formats = list(formats) if formats else None  # type: ignore[attr-defined]
+        fake_start.last_quality = quality  # type: ignore[attr-defined]
         return state
 
     fake_start.last_urls = []  # type: ignore[attr-defined]
     fake_start.last_text_blobs = []  # type: ignore[attr-defined]
     fake_start.last_build_pack = False  # type: ignore[attr-defined]
+    fake_start.last_formats = None  # type: ignore[attr-defined]
+    fake_start.last_quality = "standard"  # type: ignore[attr-defined]
     monkeypatch.setattr(AgencyLoop, "start", fake_start)
     return None
 
@@ -273,6 +279,30 @@ def test_create_run_passes_urls_and_text_sources(
     start_fn = AgencyLoop.start
     assert getattr(start_fn, "last_urls", None) == ["https://example.com/a"]
     assert getattr(start_fn, "last_text_blobs", None) == ["pasted notes"]
+
+
+def test_create_run_passes_formats_and_quality(
+    client: TestClient, env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _mock_start(monkeypatch, env.runs)
+    resp = client.post(
+        "/runs",
+        json={
+            "prompt": "why easy walks",
+            "profile": "sample",
+            "formats": ["linkedin_post", "walking_reel"],
+            "quality": "premium",
+            "build_pack": True,
+        },
+    )
+    assert resp.status_code == 202
+    start_fn = AgencyLoop.start
+    assert getattr(start_fn, "last_formats", None) == [
+        "linkedin_post",
+        "walking_reel",
+    ]
+    assert getattr(start_fn, "last_quality", None) == "premium"
+    assert getattr(start_fn, "last_build_pack", None) is True
 
 
 def test_create_run_background_writes_state(
@@ -433,3 +463,85 @@ def test_memory_profile(client: TestClient) -> None:
     topics = {t["id"]: t for t in body["topics"]}
     assert topics["T1"]["window_status"] == "BLOCKED (<14d)"
     assert topics["T2"]["window_status"] == "EXPIRED"
+
+
+def test_config_includes_formats_enabled(client: TestClient) -> None:
+    resp = client.get("/config", params={"profile": "sample"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "formats_enabled" in body
+    assert "linkedin_post" in body["formats_enabled"]
+
+
+def test_get_pack_and_export(client: TestClient, env: Env) -> None:
+    from src.schemas import (
+        ContentPack,
+        PackCosts,
+        SurfaceAsset,
+    )
+
+    run_id = "run_pack_api"
+    _write_state(env.runs, _state(run_id, status="PASSED_GATE"))
+    pack_dir = env.runs / run_id / "pack"
+    pack_dir.mkdir(parents=True)
+    (pack_dir / "reel_script.txt").write_text("Hook line.\n", encoding="utf-8")
+    (pack_dir / "linkedin_post.txt").write_text("Post body.\n", encoding="utf-8")
+    pack = ContentPack(
+        pack_id=f"pack_{run_id}",
+        run_id=run_id,
+        profile="sample",
+        surfaces=[
+            SurfaceAsset(
+                format="walking_reel",
+                path="pack/reel_script.txt",
+                sha256="a" * 64,
+                word_count=2,
+                status="ok",
+            ),
+            SurfaceAsset(
+                format="linkedin_post",
+                path="pack/linkedin_post.txt",
+                sha256="b" * 64,
+                word_count=2,
+                status="failed",
+                error="tier0",
+            ),
+        ],
+        costs=PackCosts(total_usd=0.01, by_surface=["walking_reel:ok"]),
+        status="partial",
+    )
+    (pack_dir / "pack.json").write_text(pack.model_dump_json(), encoding="utf-8")
+
+    missing = client.get("/runs/run_missing/pack")
+    assert missing.status_code == 404
+
+    resp = client.get(f"/runs/{run_id}/pack")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["pack_id"] == f"pack_{run_id}"
+    assert body["surfaces"][0]["text"].startswith("Hook")
+    assert body["surfaces"][1]["status"] == "failed"
+
+    export = client.get(
+        f"/runs/{run_id}/pack/export",
+        params=[("exclude", "linkedin_post")],
+    )
+    assert export.status_code == 200
+    assert export.headers["content-type"].startswith("application/zip")
+    assert (env.runs / run_id / "export" / "exported.json").is_file()
+
+    listed = client.get("/runs").json()
+    row = next(r for r in listed if r["run_id"] == run_id)
+    assert row["exported"] is True
+
+
+def test_get_run_includes_approval_and_exported_flags(
+    client: TestClient, env: Env
+) -> None:
+    run_id = "run_flags"
+    _write_state(env.runs, _state(run_id, status="APPROVED"))
+    resp = client.get(f"/runs/{run_id}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["approval"] is None
+    assert body["exported"] is False
