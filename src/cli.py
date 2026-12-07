@@ -19,6 +19,13 @@ from src.feedback import apply_proposal, summarize_feedback, write_proposals
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.outcomes import (
+    OutcomesError,
+    add_outcome,
+    import_metrics_csv,
+    metrics_csv_template,
+    write_demo_fixture,
+)
 from src.pack import export_pack_zip, load_pack
 from src.persist import atomic_write_text
 from src.profile_init import ProfileSpec, resolve_private_base, scaffold_profile
@@ -46,6 +53,8 @@ profile_app = typer.Typer(help="Private profile scaffolding")
 app.add_typer(profile_app, name="profile")
 pack_app = typer.Typer(help="ContentPack inspection and export")
 app.add_typer(pack_app, name="pack")
+outcome_app = typer.Typer(help="Manual publish outcome write-back")
+app.add_typer(outcome_app, name="outcome")
 console = Console()
 
 
@@ -613,6 +622,136 @@ def telemetry_summary_cmd(
             "(ok calls with tokens but $0): "
             f"{', '.join(summary.undercounted_cost_run_ids)}"
             "[/yellow]"
+        )
+    if summary.hook_performance:
+        hooks = Table(title="Hook performance")
+        hooks.add_column("surface")
+        hooks.add_column("hook")
+        hooks.add_column("views", justify="right")
+        hooks.add_column("follows/view", justify="right")
+        for row in summary.hook_performance[:15]:
+            hooks.add_row(
+                row.surface,
+                row.hook_text[:48],
+                str(row.views),
+                f"{row.follows_per_view:.4f}",
+            )
+        console.print(hooks)
+    if summary.format_outcome_stats:
+        formats = Table(title="Format outcomes")
+        formats.add_column("format")
+        formats.add_column("accept", justify="right")
+        formats.add_column("median views", justify="right")
+        formats.add_column("median f/v", justify="right")
+        for row in summary.format_outcome_stats:
+            rate = (
+                f"{row.acceptance_rate:.0%}"
+                if row.acceptance_rate is not None
+                else "n/a"
+            )
+            formats.add_row(
+                row.format,
+                rate,
+                f"{row.median_views:.0f}" if row.median_views is not None else "n/a",
+                (
+                    f"{row.median_follows_per_view:.4f}"
+                    if row.median_follows_per_view is not None
+                    else "n/a"
+                ),
+            )
+        console.print(formats)
+
+
+@outcome_app.command("template")
+def outcome_template_cmd() -> None:
+    """Print a CSV template for agency outcome metrics."""
+    console.print(metrics_csv_template(), end="")
+
+
+@outcome_app.command("add")
+def outcome_add_cmd(
+    run_id: str = typer.Argument(..., help="Run id under runs/"),
+    surface: str = typer.Option(..., "--surface", help="Format/surface name"),
+    url: Optional[str] = typer.Option(None, "--url", help="Published URL"),
+    published_at: Optional[str] = typer.Option(
+        None,
+        "--published-at",
+        help="ISO date YYYY-MM-DD (default: today UTC)",
+    ),
+    profile: str = typer.Option("sample", "--profile"),
+    runs_dir: Optional[Path] = typer.Option(None, "--runs-dir"),
+) -> None:
+    """Record that a pack surface was published (manual; no publishing API)."""
+    load_dotenv()
+    root = _repo_root()
+    target = runs_dir if runs_dir is not None else root / "runs"
+    when = _parse_as_of(published_at) if published_at else None
+    try:
+        cfg = load_config(profile=profile, repo_root=root)
+        rec = add_outcome(
+            run_id,
+            runs_dir=target,
+            surface=surface,
+            published_url=url,
+            published_at=when,
+            profile_dir=cfg.profile_dir,
+        )
+    except (OSError, ValueError, OutcomesError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"[green]recorded[/green] {rec.surface} pack={rec.pack_id} "
+        f"at={rec.published_at.isoformat()}"
+    )
+
+
+@outcome_app.command("metrics")
+def outcome_metrics_cmd(
+    run_id: str = typer.Argument(..., help="Run id under runs/"),
+    csv_path: Path = typer.Option(..., "--csv", help="Metrics CSV path"),
+    published_at: Optional[str] = typer.Option(None, "--published-at"),
+    profile: str = typer.Option("sample", "--profile"),
+    runs_dir: Optional[Path] = typer.Option(None, "--runs-dir"),
+) -> None:
+    """Import day 1/7/14 metrics for published surfaces from CSV."""
+    load_dotenv()
+    root = _repo_root()
+    target = runs_dir if runs_dir is not None else root / "runs"
+    when = _parse_as_of(published_at) if published_at else None
+    try:
+        text = csv_path.read_text(encoding="utf-8")
+        cfg = load_config(profile=profile, repo_root=root)
+        rows = import_metrics_csv(
+            run_id,
+            text,
+            runs_dir=target,
+            published_at=when,
+            profile_dir=cfg.profile_dir,
+        )
+    except (OSError, ValueError, OutcomesError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    console.print(f"[green]imported[/green] {len(rows)} surface outcome(s)")
+
+
+@outcome_app.command("demo")
+def outcome_demo_cmd(
+    runs_dir: Optional[Path] = typer.Option(None, "--runs-dir"),
+    profile: str = typer.Option("sample", "--profile"),
+) -> None:
+    """Write a fixture showing pack → outcome → telemetry hook table."""
+    load_dotenv()
+    root = _repo_root()
+    target = runs_dir if runs_dir is not None else root / "runs"
+    cfg = load_config(profile=profile, repo_root=root)
+    path = write_demo_fixture(target, cfg.profile_dir)
+    console.print(f"[green]demo fixture[/green] {path}")
+    summary = summarize_telemetry(target, profile=profile)
+    if summary.hook_performance:
+        row = summary.hook_performance[0]
+        console.print(
+            f"hook={row.hook_text!r} views={row.views} "
+            f"follows/view={row.follows_per_view:.4f}"
         )
 
 

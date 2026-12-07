@@ -6,6 +6,8 @@ import type {
   HumanFeedback,
   MemoryResponse,
   OnboardingSpecResponse,
+  OutcomeCreateRequest,
+  OutcomeRecord,
   PackView,
   ProfileInitRequest,
   ProfileInitResponse,
@@ -107,6 +109,20 @@ export function exportPackUrl(runId: string, exclude: string[] = []): string {
   for (const fmt of exclude) sp.append("exclude", fmt);
   const q = sp.toString();
   return `${API_URL}/runs/${encodeURIComponent(runId)}/pack/export${q ? `?${q}` : ""}`;
+}
+
+export function getOutcomes(runId: string): Promise<{ run_id: string; outcomes: OutcomeRecord[] }> {
+  return request(`/runs/${encodeURIComponent(runId)}/outcomes`);
+}
+
+export function createOutcome(
+  runId: string,
+  body: OutcomeCreateRequest,
+): Promise<{ run_id: string; outcomes: OutcomeRecord[] }> {
+  return request(`/runs/${encodeURIComponent(runId)}/outcomes`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 export function deleteRun(runId: string): Promise<void> {

@@ -545,3 +545,27 @@ def test_get_run_includes_approval_and_exported_flags(
     body = resp.json()
     assert body["approval"] is None
     assert body["exported"] is False
+
+
+def test_outcomes_api_round_trip(client: TestClient, env: Env) -> None:
+    run_id = "run_out_api"
+    _write_state(env.runs, _state(run_id, status="APPROVED"))
+    empty = client.get(f"/runs/{run_id}/outcomes")
+    assert empty.status_code == 200
+    assert empty.json()["outcomes"] == []
+    created = client.post(
+        f"/runs/{run_id}/outcomes",
+        json={
+            "surface": "walking_reel",
+            "published_url": "https://example.com/x",
+            "published_at": "2026-12-01",
+            "hook_text": "Try this walk rule",
+            "metrics": [{"day_offset": 7, "views": 100, "follows_gained": 2}],
+            "profile": "sample",
+        },
+    )
+    assert created.status_code == 200, created.text
+    rows = created.json()["outcomes"]
+    assert len(rows) == 1
+    assert rows[0]["surface"] == "walking_reel"
+    assert rows[0]["metrics"][0]["views"] == 100

@@ -114,7 +114,11 @@ class AgencyLoop:
         self._config = config
         self._client = client
         self._runs_dir = runs_dir
-        self._context = ContextBuilder(config.profile_dir)
+        self._context = ContextBuilder(
+            config.profile_dir,
+            runs_dir=runs_dir,
+            profile=config.profile,
+        )
         self._run_started_at: float | None = None
         self._ledger = ledger
         self._research_records: list[SourceRecord] = []

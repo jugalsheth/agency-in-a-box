@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ApiError, exportPackUrl, getPack } from "@/lib/api";
+import { ApiError, createOutcome, exportPackUrl, getOutcomes, getPack } from "@/lib/api";
 import { surfaceLabel } from "@/lib/journey";
-import type { PackView, RunDetail, SurfaceView } from "@/lib/types";
+import type { OutcomeRecord, PackView, RunDetail, SurfaceView } from "@/lib/types";
 import { CopyButton } from "./CopyButton";
 
 interface PackSurfacesProps {
@@ -41,6 +41,11 @@ export function PackSurfaces({ detail, onNotify }: PackSurfacesProps) {
   const [active, setActive] = useState<string | null>(null);
   const [excluded, setExcluded] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
+  const [outcomes, setOutcomes] = useState<OutcomeRecord[]>([]);
+  const [outcomeUrl, setOutcomeUrl] = useState("");
+  const [outcomeViews, setOutcomeViews] = useState("");
+  const [outcomeFollows, setOutcomeFollows] = useState("");
+  const [savingOutcome, setSavingOutcome] = useState(false);
 
   const runId = detail.state.run_id;
   const status = detail.state.status;
@@ -67,6 +72,13 @@ export function PackSurfaces({ detail, onNotify }: PackSurfacesProps) {
         }
         setPack(null);
         setError(err instanceof Error ? err.message : String(err));
+      });
+    getOutcomes(runId)
+      .then((res) => {
+        if (!cancelled) setOutcomes(res.outcomes);
+      })
+      .catch(() => {
+        if (!cancelled) setOutcomes([]);
       });
     return () => {
       cancelled = true;
@@ -114,6 +126,40 @@ export function PackSurfaces({ detail, onNotify }: PackSurfacesProps) {
       onNotify(err instanceof Error ? err.message : "Export failed");
     } finally {
       setExporting(false);
+    }
+  };
+
+  const saveOutcome = async (): Promise<void> => {
+    if (!current) return;
+    setSavingOutcome(true);
+    try {
+      const views = outcomeViews.trim() ? Number(outcomeViews) : null;
+      const follows = outcomeFollows.trim() ? Number(outcomeFollows) : null;
+      const metrics =
+        views !== null || follows !== null
+          ? [
+              {
+                day_offset: 7 as const,
+                views: Number.isFinite(views) ? views : null,
+                follows_gained: Number.isFinite(follows) ? follows : null,
+              },
+            ]
+          : [];
+      const res = await createOutcome(runId, {
+        surface: current.format,
+        published_url: outcomeUrl.trim() || null,
+        metrics,
+        profile: detail.state.profile,
+      });
+      setOutcomes(res.outcomes);
+      setOutcomeUrl("");
+      setOutcomeViews("");
+      setOutcomeFollows("");
+      onNotify("Outcome logged");
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Outcome save failed");
+    } finally {
+      setSavingOutcome(false);
     }
   };
 
@@ -211,6 +257,63 @@ export function PackSurfaces({ detail, onNotify }: PackSurfacesProps) {
         <p className="pack-surfaces-meta" style={{ margin: 0 }}>
           {pack.costs.by_surface.join(" · ")}
         </p>
+      ) : null}
+
+      {status === "APPROVED" || detail.feedback ? (
+        <div className="pack-outcome-form">
+          <div className="section-label">Log published outcome</div>
+          <p className="pack-surfaces-meta">
+            Manual only — no publishing APIs. Records URL + optional day-7 metrics
+            for {current ? surfaceLabel(current.format) : "this surface"}.
+          </p>
+          <div className="compose-url-list">
+            <input
+              className="field-input"
+              type="url"
+              aria-label="Published URL"
+              placeholder="https://…"
+              value={outcomeUrl}
+              onChange={(e) => setOutcomeUrl(e.target.value)}
+            />
+            <div className="compose-url-row">
+              <input
+                className="field-input"
+                inputMode="numeric"
+                aria-label="Day-7 views"
+                placeholder="Views (day 7)"
+                value={outcomeViews}
+                onChange={(e) => setOutcomeViews(e.target.value)}
+              />
+              <input
+                className="field-input"
+                inputMode="numeric"
+                aria-label="Day-7 follows gained"
+                placeholder="Follows gained"
+                value={outcomeFollows}
+                onChange={(e) => setOutcomeFollows(e.target.value)}
+              />
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            disabled={savingOutcome || !current}
+            onClick={saveOutcome}
+          >
+            {savingOutcome ? <span className="spinner" aria-hidden /> : null}
+            Save outcome
+          </button>
+          {outcomes.length > 0 ? (
+            <ul className="pack-outcome-list">
+              {outcomes.map((o) => (
+                <li key={`${o.surface}-${o.published_at}`}>
+                  {surfaceLabel(o.surface)} · {o.published_at}
+                  {o.published_url ? ` · ${o.published_url}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

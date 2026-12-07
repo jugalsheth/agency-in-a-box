@@ -22,6 +22,8 @@ from api.schemas import (
     HealthResponse,
     MemoryResponse,
     MomentOut,
+    OutcomeCreateRequest,
+    OutcomeListResponse,
     PackViewResponse,
     ProfileInitRequest,
     ProfileInitResponse,
@@ -37,6 +39,7 @@ from src.formats import load_formats_enabled
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.outcomes import OutcomesError, add_outcome, load_outcomes
 from src.pack import export_pack_zip, load_pack
 from src.persist import atomic_write_text
 from src.profile_init import (
@@ -432,6 +435,52 @@ def get_pack(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> PackViewRes
     if pack is None:
         raise HTTPException(status_code=404, detail=f"pack not found: {run_id}")
     return _pack_view(pack, runs_dir=runs_dir)
+
+
+@app.get("/runs/{run_id}/outcomes", response_model=OutcomeListResponse)
+def get_outcomes(
+    run_id: str,
+    runs_dir: Path = Depends(get_runs_dir),
+) -> OutcomeListResponse:
+    run_dir = _run_dir(runs_dir, run_id)
+    if not (run_dir / "state.json").is_file():
+        raise HTTPException(status_code=404, detail=f"run not found: {run_id}")
+    return OutcomeListResponse(
+        run_id=run_id,
+        outcomes=load_outcomes(run_id, runs_dir=runs_dir),
+    )
+
+
+@app.post("/runs/{run_id}/outcomes", response_model=OutcomeListResponse)
+def create_outcome(
+    run_id: str,
+    body: OutcomeCreateRequest,
+    repo_root: Path = Depends(get_repo_root),
+    runs_dir: Path = Depends(get_runs_dir),
+    config_path: Path = Depends(get_config_path),
+) -> OutcomeListResponse:
+    if not (runs_dir / run_id / "state.json").is_file():
+        raise HTTPException(status_code=404, detail=f"run not found: {run_id}")
+    try:
+        cfg = _config_or_400(body.profile, repo_root, config_path)
+        add_outcome(
+            run_id,
+            runs_dir=runs_dir,
+            surface=body.surface,
+            published_url=body.published_url,
+            published_at=body.published_at,
+            hook_text=body.hook_text,
+            metrics=list(body.metrics),
+            profile_dir=cfg.profile_dir,
+        )
+    except OutcomesError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return OutcomeListResponse(
+        run_id=run_id,
+        outcomes=load_outcomes(run_id, runs_dir=runs_dir),
+    )
 
 
 @app.get("/runs/{run_id}/pack/export")

@@ -22,6 +22,7 @@ import {
   deleteRun,
   getConfig,
   getMemory,
+  getOutcomes,
   getPack,
   listRuns,
 } from "@/lib/api";
@@ -31,6 +32,7 @@ import { DEFAULT_PREFS, loadPrefs, savePrefs } from "@/lib/storage";
 import type { CockpitPrefs } from "@/lib/storage";
 import { isInFlight } from "@/lib/types";
 import type {
+  HookPerfRow,
   MomentOut,
   PackView,
   QualityTier,
@@ -185,15 +187,25 @@ export default function Home() {
           totalPacks: 0,
           costPerAccepted: null,
           bySurface: [],
+          hooks: [],
         }),
       );
       return () => {
         cancelled = true;
       };
     }
-    Promise.all(approved.map((r) => getPack(r.run_id).catch(() => null))).then(
-      (packs) => {
-        const present = packs.filter((p): p is PackView => p !== null);
+    Promise.all(
+      approved.map(async (r) => {
+        const [pack, outcomes] = await Promise.all([
+          getPack(r.run_id).catch(() => null),
+          getOutcomes(r.run_id).catch(() => ({ outcomes: [] })),
+        ]);
+        return { pack, outcomes: outcomes.outcomes, runId: r.run_id };
+      }),
+    ).then((rows) => {
+        const present = rows
+          .map((r) => r.pack)
+          .filter((p): p is PackView => p !== null);
         const totalUsd = present.reduce(
           (sum, p) => sum + (p.costs.total_usd || 0),
           0,
@@ -207,6 +219,27 @@ export default function Home() {
             byFormat.set(s.format, row);
           }
         }
+        const hooks: HookPerfRow[] = [];
+        for (const row of rows) {
+          for (const o of row.outcomes) {
+            const snap = [...(o.metrics ?? [])].sort(
+              (a, b) => b.day_offset - a.day_offset,
+            )[0];
+            const views = snap?.views ?? null;
+            if (views === null || views <= 0) continue;
+            const follows = snap?.follows_gained ?? 0;
+            hooks.push({
+              hook_text: o.hook_text || "(no hook)",
+              surface: o.surface,
+              views,
+              follows_gained: follows,
+              follows_per_view: follows / views,
+              run_id: row.runId,
+              pack_id: o.pack_id,
+            });
+          }
+        }
+        hooks.sort((a, b) => b.follows_per_view - a.follows_per_view);
         apply({
           acceptedPacks: present.length,
           totalPacks: present.length,
@@ -218,6 +251,7 @@ export default function Home() {
             format,
             ...counts,
           })),
+          hooks,
         });
       },
     );
