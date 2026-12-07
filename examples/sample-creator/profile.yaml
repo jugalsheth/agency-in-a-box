@@ -1,0 +1,7 @@
+# Enabled surfaces for this profile (each needs rules/formats/<name>.md).
+formats_enabled:
+  - walking_reel
+  - talking_head
+  - linkedin_post
+  - linkedin_carousel
+  - newsletter_item

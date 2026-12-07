@@ -312,6 +312,8 @@ def scaffold_profile(
     if not hooks_path.is_file():
         hooks_path.write_text("[]\n", encoding="utf-8")
 
+    from src.formats import CORE_FORMATS
+
     profile_meta = {
         "slug": spec.slug,
         "display_name": spec.display_name,
@@ -322,6 +324,7 @@ def scaffold_profile(
         "word_max": spec.word_max,
         "judge_threshold": spec.judge_threshold,
         "banned_phrases": list(spec.banned_phrases),
+        "formats_enabled": list(CORE_FORMATS),
     }
     (dest / "profile.yaml").write_text(
         yaml.safe_dump(profile_meta, sort_keys=False, allow_unicode=True),
@@ -337,7 +340,9 @@ def _list_existing_profiles(
     repo_root: Path,
     environ: Mapping[str, str],
 ) -> list[str]:
-    names = ["sample"]
+    from src.config import list_public_profile_slugs
+
+    names = list_public_profile_slugs()
     raw = str(environ.get("AGENCY_PRIVATE_DIR", "")).strip()
     if not raw:
         return names

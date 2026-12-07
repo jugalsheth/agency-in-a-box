@@ -77,11 +77,14 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Env]:
         "state/moments.json",
         "state/topics.json",
         "state/hooks.json",
-        "profile.yaml",
     ):
         path = acme / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("ok\n", encoding="utf-8")
+    (acme / "profile.yaml").write_text(
+        "slug: acme\nformats_enabled:\n  - walking_reel\n",
+        encoding="utf-8",
+    )
     (private / "profiles" / "empty-shell").mkdir(parents=True)
     monkeypatch.setenv("AGENCY_PRIVATE_DIR", str(private))
     monkeypatch.setattr("api.main.current_rule_commit_sha", lambda _root: SHA)

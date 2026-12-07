@@ -107,7 +107,9 @@ def _config_or_400(
 
 
 def _list_profiles() -> list[str]:
-    profiles = ["sample"]
+    from src.config import list_public_profile_slugs
+
+    profiles = list_public_profile_slugs()
     raw = os.environ.get("AGENCY_PRIVATE_DIR", "").strip()
     if not raw:
         return profiles

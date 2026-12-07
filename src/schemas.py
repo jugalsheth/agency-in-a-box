@@ -41,7 +41,13 @@ class SourceItem(BaseModel):
 
 class ContentBrief(BaseModel):
     topic: str
-    format_type: Literal["walking_reel", "talking_head", "linkedin_post", "newsletter_item"]
+    format_type: Literal[
+        "walking_reel",
+        "talking_head",
+        "linkedin_post",
+        "linkedin_carousel",
+        "newsletter_item",
+    ]
     angle: str
     target_word_min: int
     target_word_max: int
