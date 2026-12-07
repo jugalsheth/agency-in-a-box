@@ -1,0 +1,22 @@
+[
+  {
+    "id": "M1",
+    "title": "Sticky-note bisect",
+    "summary": "Avery writes last-green and first-red commits on a sticky before searching docs.",
+    "tags": ["debugging", "sticky", "bisect"],
+    "banked_at": "2026-01-10",
+    "last_used_at": null,
+    "cooldown_days": 14,
+    "use_count": 0
+  },
+  {
+    "id": "M2",
+    "title": "Whiteboard office hours",
+    "summary": "Friday office hours with one marker and no laptop for the first five minutes.",
+    "tags": ["teaching", "office-hours", "whiteboard"],
+    "banked_at": "2026-02-01",
+    "last_used_at": null,
+    "cooldown_days": 14,
+    "use_count": 0
+  }
+]

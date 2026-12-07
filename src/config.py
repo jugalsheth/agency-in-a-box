@@ -8,6 +8,11 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, Field
 
+from src.formats import (
+    assert_enabled_format_files,
+    formats_enabled_is_explicit,
+    load_formats_enabled,
+)
 from src.persist import atomic_write_text
 
 
@@ -62,19 +67,35 @@ def _provider_family(model: str) -> str:
     return model.split("/", 1)[0]
 
 
+_PUBLIC_PROFILES: dict[str, str] = {
+    "sample": "sample-creator",
+    "sample-tech-educator": "sample-tech-educator",
+}
+
+
+def list_public_profile_slugs() -> list[str]:
+    """Public in-repo sample profile slugs, with sample first."""
+    names = sorted(_PUBLIC_PROFILES.keys())
+    if "sample" in names:
+        return ["sample"] + [n for n in names if n != "sample"]
+    return names
+
+
 def _resolve_profile_dir(
     *,
     profile: ProfileName,
     repo_root: Path,
     environ: Mapping[str, str],
 ) -> Path:
-    if profile == "sample":
-        return (repo_root / "examples" / "sample-creator").resolve()
+    example_name = _PUBLIC_PROFILES.get(profile)
+    if example_name is not None:
+        return (repo_root / "examples" / example_name).resolve()
 
     raw = environ.get("AGENCY_PRIVATE_DIR", "").strip()
     if not raw:
         raise ValueError(
-            "AGENCY_PRIVATE_DIR is required when profile is not 'sample'"
+            "AGENCY_PRIVATE_DIR is required when profile is not a public sample "
+            f"(known: {', '.join(sorted(_PUBLIC_PROFILES))})"
         )
 
     private_dir = Path(raw).expanduser().resolve()
@@ -320,6 +341,13 @@ def load_config(
     if not isinstance(research_raw, dict):
         raise ValueError("config.yaml research must be a mapping")
     research = ResearchConfig.model_validate(research_raw)
+
+    # Enforce format files for public samples and any profile that opts in
+    # via formats_enabled. Incomplete private stubs (path-resolution tests)
+    # without an explicit list stay loadable.
+    enabled_formats = load_formats_enabled(profile_dir)
+    if profile in _PUBLIC_PROFILES or formats_enabled_is_explicit(profile_dir):
+        assert_enabled_format_files(profile_dir, enabled_formats)
 
     return AppConfig(
         budgets=budgets,

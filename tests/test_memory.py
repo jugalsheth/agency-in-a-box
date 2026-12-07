@@ -69,7 +69,11 @@ def test_exemplars_are_format_isolated_and_sorted(profile: Path) -> None:
     assert all(e.format_type == "linkedin_post" for e in linkedin)
     assert walking and linkedin
     assert {e.filename for e in walking}.isdisjoint({e.filename for e in linkedin})
-    assert store.load_exemplars("talking_head") == []
+    talking = store.load_exemplars("talking_head", max_results=2)
+    assert talking
+    assert all(e.format_type == "talking_head" for e in talking)
+    assert {e.filename for e in talking}.isdisjoint({e.filename for e in walking})
+    assert store.load_exemplars("missing_format_xyz") == []
 
 
 def test_record_approval_updates_tmp_copy_not_repo_fixtures(profile: Path) -> None:

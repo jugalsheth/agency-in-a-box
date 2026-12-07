@@ -211,6 +211,8 @@ def test_cli_derive_requires_approval_and_exits_nonzero_on_bad_claim(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shutil.copy(REPO_ROOT / "config.yaml", tmp_path / "config.yaml")
+    sample_src = REPO_ROOT / "examples" / "sample-creator"
+    shutil.copytree(sample_src, tmp_path / "examples" / "sample-creator")
     monkeypatch.setattr("src.cli._repo_root", lambda: tmp_path)
     runner = CliRunner()
 
