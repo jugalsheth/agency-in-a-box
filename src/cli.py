@@ -19,6 +19,7 @@ from src.feedback import apply_proposal, summarize_feedback, write_proposals
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.pack import export_pack_zip, load_pack
 from src.persist import atomic_write_text
 from src.profile_init import ProfileSpec, resolve_private_base, scaffold_profile
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
@@ -43,6 +44,8 @@ telemetry_app = typer.Typer(help="Aggregate run telemetry from state + traces")
 app.add_typer(telemetry_app, name="telemetry")
 profile_app = typer.Typer(help="Private profile scaffolding")
 app.add_typer(profile_app, name="profile")
+pack_app = typer.Typer(help="ContentPack inspection and export")
+app.add_typer(pack_app, name="pack")
 console = Console()
 
 
@@ -112,6 +115,11 @@ def run_cmd(
         dir_okay=False,
         readable=True,
     ),
+    pack: bool = typer.Option(
+        True,
+        "--pack/--no-pack",
+        help="Assemble a multi-surface ContentPack after the primary passes the gate.",
+    ),
     run_id: Optional[str] = typer.Argument(
         None,
         help="run_id when using --replay-from gate <run_id>",
@@ -160,6 +168,7 @@ def run_cmd(
             force=force,
             urls=list(url or []),
             text_blobs=text_blobs,
+            build_pack=pack,
         )
 
     console.print(f"[bold]run_id[/bold]={state.run_id} status={state.status}")
@@ -367,6 +376,36 @@ def derive_cmd(run_id: str) -> None:
         return
     typer.echo("claim fidelity failed", err=True)
     raise typer.Exit(code=1)
+
+
+@pack_app.command("show")
+def pack_show_cmd(run_id: str) -> None:
+    """Show ContentPack summary for a run."""
+    root = _repo_root()
+    pack = load_pack(run_id, runs_dir=root / "runs")
+    if pack is None:
+        raise typer.BadParameter(f"no pack for run_id={run_id}")
+    console.print(
+        f"[bold]{pack.pack_id}[/bold] status={pack.status} "
+        f"primary={pack.primary_format} claims={len(pack.claim_set)}"
+    )
+    for surface in pack.surfaces:
+        console.print(
+            f"  {surface.format}: {surface.status} "
+            f"words={surface.word_count} path={surface.path}"
+        )
+    console.print(f"cost_usd={pack.costs.total_usd:.4f}")
+
+
+@pack_app.command("export")
+def pack_export_cmd(run_id: str) -> None:
+    """Zip the pack/ folder for manual posting."""
+    root = _repo_root()
+    try:
+        zip_path = export_pack_zip(run_id, runs_dir=root / "runs")
+    except FileNotFoundError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    console.print(f"export={zip_path}")
 
 
 def _approved_state(root: Path, run_id: str) -> RunState:

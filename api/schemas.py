@@ -38,6 +38,7 @@ class CreateRunRequest(BaseModel):
     as_of: date | None = None
     urls: list[str] = Field(default_factory=list)
     text_sources: list[str] = Field(default_factory=list)
+    build_pack: bool = True
 
 
 class CreateRunResponse(BaseModel):

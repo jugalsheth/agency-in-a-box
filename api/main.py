@@ -12,6 +12,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from api.deps import get_config_path, get_repo_root, get_runs_dir
 from api.schemas import (
@@ -33,6 +34,7 @@ from src.config import AppConfig, load_config, save_role_overrides
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
+from src.pack import export_pack_zip, load_pack
 from src.persist import atomic_write_text
 from src.profile_init import (
     OnboardingSpecResponse,
@@ -43,7 +45,7 @@ from src.profile_init import (
 )
 from src.publish_check import current_rule_commit_sha
 from src.review import apply_review
-from src.schemas import HumanFeedback, MomentItem, RunState, TopicEntry
+from src.schemas import ContentPack, HumanFeedback, MomentItem, RunState, TopicEntry
 from src.trace import TraceLedger, TraceRecord
 
 app = FastAPI(title="agency-in-a-box")
@@ -244,6 +246,7 @@ def _execute_run(
             force=body.force,
             urls=list(body.urls),
             text_blobs=list(body.text_sources),
+            build_pack=body.build_pack,
         )
     except Exception as exc:  # noqa: BLE001 - background boundary must persist failure
         try:
@@ -348,6 +351,27 @@ def get_run(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> RunDetailRes
         feedback=_load_feedback(run_dir / "human_feedback.json"),
         draft_diff=_draft_diff(state),
         final_draft=state.final_draft,
+    )
+
+
+@app.get("/runs/{run_id}/pack", response_model=ContentPack)
+def get_pack(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> ContentPack:
+    pack = load_pack(run_id, runs_dir=runs_dir)
+    if pack is None:
+        raise HTTPException(status_code=404, detail=f"pack not found: {run_id}")
+    return pack
+
+
+@app.get("/runs/{run_id}/pack/export")
+def export_pack(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> FileResponse:
+    try:
+        zip_path = export_pack_zip(run_id, runs_dir=runs_dir)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return FileResponse(
+        path=zip_path,
+        media_type="application/zip",
+        filename=zip_path.name,
     )
 
 

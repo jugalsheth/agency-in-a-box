@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from src.persist import atomic_write_text
-from src.schemas import ApprovalManifest
+from src.schemas import ApprovalManifest, SurfaceHashItem
 
 _QUOTES = {
     "\u201c": '"',
@@ -56,6 +56,7 @@ def write_approval_manifest(
     runs_dir: Path,
     rule_commit_sha: str,
     approved_at: datetime,
+    surface_hashes: list[SurfaceHashItem] | None = None,
 ) -> ApprovalManifest:
     canonical = canonicalize(approved_text)
     manifest = ApprovalManifest(
@@ -64,6 +65,7 @@ def write_approval_manifest(
         rule_commit_sha=rule_commit_sha,
         approved_at=approved_at,
         approved_text=canonical,
+        surface_hashes=list(surface_hashes or []),
     )
     path = runs_dir / run_id / "approval_manifest.json"
     atomic_write_text(path, manifest.model_dump_json())
@@ -80,6 +82,13 @@ def verify_hash(run_id: str, file_path: Path, *, runs_dir: Path) -> None:
     actual = content_sha256(Path(file_path).read_text(encoding="utf-8"))
     if actual != manifest.normalized_sha256:
         raise HashMismatchError(manifest.normalized_sha256, actual)
+    for item in manifest.surface_hashes:
+        path = runs_dir / run_id / item.path
+        if not path.is_file():
+            raise HashMismatchError(item.sha256, "missing:" + item.path)
+        actual_s = content_sha256(path.read_text(encoding="utf-8"))
+        if actual_s != item.sha256:
+            raise HashMismatchError(item.sha256, actual_s)
 
 
 def current_rule_commit_sha(repo_root: Path) -> str:

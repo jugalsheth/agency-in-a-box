@@ -7,9 +7,10 @@ from pathlib import Path
 from typing import Literal
 
 from src.memory import MemoryStore
+from src.pack import load_pack
 from src.persist import atomic_write_text
 from src.publish_check import canonicalize, write_approval_manifest
-from src.schemas import HumanFeedback, RunState
+from src.schemas import HumanFeedback, RunState, SurfaceHashItem
 
 ReviewAction = Literal["approve", "edit", "reject"]
 
@@ -222,12 +223,23 @@ def _persist_decision(
     else:
         if action == "edit":
             state.final_draft = approved
+        surface_hashes: list[SurfaceHashItem] = []
+        pack = load_pack(state.run_id, runs_dir=runs_dir)
+        if pack is not None:
+            surface_hashes = [
+                SurfaceHashItem(
+                    format=s.format, path=s.path, sha256=s.sha256
+                )
+                for s in pack.surfaces
+                if s.status == "ok" and s.sha256
+            ]
         write_approval_manifest(
             state.run_id,
             approved,
             runs_dir=runs_dir,
             rule_commit_sha=rule_commit_sha,
             approved_at=reviewed_at,
+            surface_hashes=surface_hashes,
         )
         state.status = "APPROVED"
         _record_approval_memory(

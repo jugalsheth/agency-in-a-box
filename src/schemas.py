@@ -226,12 +226,19 @@ class HumanFeedback(BaseModel):
     reviewed_at: datetime
 
 
+class SurfaceHashItem(BaseModel):
+    format: str
+    path: str
+    sha256: str
+
+
 class ApprovalManifest(BaseModel):
     run_id: str
     normalized_sha256: str
     rule_commit_sha: str
     approved_at: datetime
     approved_text: str
+    surface_hashes: list[SurfaceHashItem] = Field(default_factory=list)
 
 
 class DerivativePack(BaseModel):
@@ -241,10 +248,50 @@ class DerivativePack(BaseModel):
     hook_3: str
 
 
+class SurfaceDraft(BaseModel):
+    """LLM output for one pack surface (claims locked)."""
+
+    text: str
+
+
 class ClaimFidelityResult(BaseModel):
     passed: bool
     novel_claims: list[str] = Field(default_factory=list)
     missing_claims: list[str] = Field(default_factory=list)
+    ambiguous: bool = False
+
+
+class Claim(BaseModel):
+    id: str
+    text: str
+    source_ids: list[str] = Field(default_factory=list)
+    moment_ids: list[str] = Field(default_factory=list)
+
+
+class SurfaceAsset(BaseModel):
+    format: str
+    path: str
+    sha256: str
+    word_count: int = 0
+    status: Literal["ok", "failed"] = "ok"
+    error: str | None = None
+
+
+class PackCosts(BaseModel):
+    total_usd: float = 0.0
+    by_surface: list[str] = Field(default_factory=list)
+    notes: str = ""
+
+
+class ContentPack(BaseModel):
+    pack_id: str
+    run_id: str
+    profile: str
+    claim_set: list[Claim] = Field(default_factory=list)
+    surfaces: list[SurfaceAsset] = Field(default_factory=list)
+    costs: PackCosts = Field(default_factory=PackCosts)
+    status: Literal["complete", "partial", "failed"] = "complete"
+    primary_format: str = "walking_reel"
 
 
 # --- Feedback Loop / Rule Proposals ---
