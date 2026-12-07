@@ -99,6 +99,19 @@ def run_cmd(
         "--as-of",
         help="Memory as-of date YYYY-MM-DD (default: today UTC)",
     ),
+    url: Optional[list[str]] = typer.Option(
+        None,
+        "--url",
+        help="Source URL to fetch before curation (repeatable).",
+    ),
+    text_file: Optional[list[Path]] = typer.Option(
+        None,
+        "--text-file",
+        help="Path to pasted source text (repeatable).",
+        exists=True,
+        dir_okay=False,
+        readable=True,
+    ),
     run_id: Optional[str] = typer.Argument(
         None,
         help="run_id when using --replay-from gate <run_id>",
@@ -116,7 +129,7 @@ def run_cmd(
         trace_path = runs_dir / rid / "trace.jsonl"
         ledger = TraceLedger(trace_path)
         client = ModelClient(cfg, run_id=rid, ledger=ledger)
-        loop = AgencyLoop(cfg, client, runs_dir)
+        loop = AgencyLoop(cfg, client, runs_dir, ledger=ledger)
         state = loop.resume(rid, as_of=as_of_date)
     elif replay_from:
         if replay_from != "gate":
@@ -127,17 +140,27 @@ def run_cmd(
         trace_path = runs_dir / rid / "trace.jsonl"
         ledger = TraceLedger(trace_path)
         client = ModelClient(cfg, run_id=rid, ledger=ledger)
-        loop = AgencyLoop(cfg, client, runs_dir)
+        loop = AgencyLoop(cfg, client, runs_dir, ledger=ledger)
         state = loop.replay_from_gate(rid)
     else:
         if not brief:
             raise typer.BadParameter("--brief is required for a new run")
+        text_blobs: list[str] = []
+        for path in text_file or []:
+            text_blobs.append(path.read_text(encoding="utf-8"))
         rid = f"run_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
         trace_path = runs_dir / rid / "trace.jsonl"
         ledger = TraceLedger(trace_path)
         client = ModelClient(cfg, run_id=rid, ledger=ledger)
-        loop = AgencyLoop(cfg, client, runs_dir)
-        state = loop.start(brief, run_id=rid, as_of=as_of_date, force=force)
+        loop = AgencyLoop(cfg, client, runs_dir, ledger=ledger)
+        state = loop.start(
+            brief,
+            run_id=rid,
+            as_of=as_of_date,
+            force=force,
+            urls=list(url or []),
+            text_blobs=text_blobs,
+        )
 
     console.print(f"[bold]run_id[/bold]={state.run_id} status={state.status}")
     console.print(f"state={runs_dir / state.run_id / 'state.json'}")

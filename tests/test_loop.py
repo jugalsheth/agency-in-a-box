@@ -86,22 +86,14 @@ def _config(
     )
 
 
-def _brief() -> ContentBrief:
+def _brief(*, sources: list[SourceItem] | None = None) -> ContentBrief:
     return ContentBrief(
         topic="zone 2 walks",
         format_type="walking_reel",
         angle="keep it simple",
         target_word_min=80,
         target_word_max=140,
-        sources=[
-            SourceItem(
-                id="S1",
-                url="https://example.com",
-                title="T",
-                verified_facts=["easy walks help"],
-                raw_excerpt="easy aerobic walks",
-            )
-        ],
+        sources=sources if sources is not None else [],
     )
 
 
@@ -396,6 +388,8 @@ def test_cli_run_resume_and_replay_from_options_exist() -> None:
     assert "--profile" in help_text
     assert "--force" in help_text
     assert "--as-of" in help_text
+    assert "--url" in help_text
+    assert "--text-file" in help_text
 
 
 def test_duplicate_topic_stops_before_any_llm_calls(tmp_path: Path) -> None:
@@ -546,3 +540,182 @@ def test_circuit_breaker_ignores_empty_tier0_when_tier2_fails(tmp_path: Path) ->
     assert all(a.gate.tier0.passed for a in state.attempts)
     assert all(a.gate.tier2 is not None and not a.gate.tier2.passed for a in state.attempts)
     assert len([c for c in client.calls if c == "drafter"]) == 3
+
+
+def test_research_populates_sources_json_before_curate(tmp_path: Path, monkeypatch) -> None:
+    from datetime import datetime, timezone
+
+    from src.research import ResearchResult
+    from src.schemas import SourceRecord
+
+    runs_dir = tmp_path / "runs"
+    now = datetime.now(timezone.utc)
+    record = SourceRecord(
+        url="https://example.com/real",
+        title="Real",
+        fetched_at=now,
+        content_sha256="abc123",
+        excerpt="easy walks help recovery",
+    )
+    brief = _brief(
+        sources=[
+            SourceItem(
+                id="S1",
+                url=record.url,
+                title=record.title,
+                verified_facts=["easy walks help recovery"],
+                raw_excerpt=record.excerpt,
+                content_sha256=record.content_sha256,
+                fetched_at=record.fetched_at,
+            )
+        ]
+    )
+
+    def fake_run_research(**kwargs: object) -> ResearchResult:
+        run_dir = kwargs["run_dir"]  # type: ignore[index]
+        research_dir = Path(run_dir) / "research"  # type: ignore[arg-type]
+        research_dir.mkdir(parents=True, exist_ok=True)
+        (research_dir / "sources.json").write_text(
+            record.model_dump_json(), encoding="utf-8"
+        )
+        return ResearchResult(records=[record], cache_hits=0, fetch_errors=[])
+
+    monkeypatch.setattr("src.loop.run_research", fake_run_research)
+    client = FakeClient(brief=brief, drafts=[GOOD_DRAFT])
+    loop = AgencyLoop(_config(tmp_path), client, runs_dir)  # type: ignore[arg-type]
+
+    state = loop.start("research topic", run_id="run_research", urls=["https://example.com/real"])
+
+    assert state.status == "PASSED_GATE"
+    assert (runs_dir / "run_research" / "research" / "sources.json").exists()
+    assert "curator" in client.calls
+
+
+def test_invented_source_fails_before_drafting(tmp_path: Path, monkeypatch) -> None:
+    from datetime import datetime, timezone
+
+    from src.research import ResearchResult
+    from src.schemas import SourceRecord
+
+    runs_dir = tmp_path / "runs"
+    now = datetime.now(timezone.utc)
+    real = SourceRecord(
+        url="https://example.com/real",
+        title="Real",
+        fetched_at=now,
+        content_sha256="realhash",
+        excerpt="real excerpt",
+    )
+    invented = _brief(
+        sources=[
+            SourceItem(
+                id="S1",
+                url="https://example.com/fake",
+                title="Fake",
+                verified_facts=["99%"],
+                raw_excerpt="invented",
+                content_sha256="fakehash",
+            )
+        ]
+    )
+
+    def fake_run_research(**kwargs: object) -> ResearchResult:
+        return ResearchResult(records=[real], cache_hits=0, fetch_errors=[])
+
+    monkeypatch.setattr("src.loop.run_research", fake_run_research)
+
+    class InventingClient(FakeClient):
+        def complete(self, role: str, messages: list[dict[str, Any]], **kwargs: Any) -> ModelResponse:
+            self.calls.append(role)
+            if role == "curator":
+                return _response(
+                    invented.model_dump_json(),
+                    role="curator",
+                    parsed=invented,
+                )
+            raise AssertionError(f"unexpected role after invented sources: {role}")
+
+    client = InventingClient()
+    loop = AgencyLoop(_config(tmp_path), client, runs_dir)  # type: ignore[arg-type]
+    state = loop.start("invented", run_id="run_invented", urls=["https://example.com/real"])
+
+    assert state.status == "FAILED_INTERNAL"
+    assert state.termination_reason is not None
+    assert "invented" in state.termination_reason or "unfetched" in state.termination_reason
+    assert "drafter" not in client.calls
+    assert client.calls.count("curator") == 2  # initial + one retry
+
+
+class RetryThenValidClient(FakeClient):
+    def __init__(self, *, bad: ContentBrief, good: ContentBrief, **kwargs: Any) -> None:
+        super().__init__(brief=bad, **kwargs)
+        self._bad = bad
+        self._good = good
+        self._curator_n = 0
+
+    def complete(self, role: str, messages: list[dict[str, Any]], **kwargs: Any) -> ModelResponse:
+        self.calls.append(role)
+        if role == "curator":
+            self._curator_n += 1
+            brief = self._bad if self._curator_n == 1 else self._good
+            return _response(brief.model_dump_json(), role="curator", parsed=brief)
+        if role == "gate_tier1":
+            return _response(self.tier1.model_dump_json(), role="gate_tier1", parsed=self.tier1)
+        if role == "gate_judge":
+            return _response(self.tier2.model_dump_json(), role="gate_judge", parsed=self.tier2)
+        draft = self.drafts[min(self._draft_i, len(self.drafts) - 1)]
+        self._draft_i += 1
+        return _response(draft, role="drafter")
+
+
+def test_curator_retry_then_accepts_valid_subset(tmp_path: Path, monkeypatch) -> None:
+    from datetime import datetime, timezone
+
+    from src.research import ResearchResult
+    from src.schemas import SourceRecord
+
+    runs_dir = tmp_path / "runs"
+    now = datetime.now(timezone.utc)
+    real = SourceRecord(
+        url="https://example.com/real",
+        title="Real",
+        fetched_at=now,
+        content_sha256="realhash",
+        excerpt="real excerpt",
+    )
+    bad = _brief(
+        sources=[
+            SourceItem(
+                id="S1",
+                url="https://example.com/fake",
+                title="Fake",
+                verified_facts=["x"],
+                raw_excerpt="x",
+                content_sha256="nope",
+            )
+        ]
+    )
+    good = _brief(
+        sources=[
+            SourceItem(
+                id="S1",
+                url=real.url,
+                title=real.title,
+                verified_facts=["real excerpt"],
+                raw_excerpt=real.excerpt,
+                content_sha256=real.content_sha256,
+            )
+        ]
+    )
+
+    monkeypatch.setattr(
+        "src.loop.run_research",
+        lambda **kwargs: ResearchResult(records=[real], cache_hits=1, fetch_errors=[]),
+    )
+    client = RetryThenValidClient(bad=bad, good=good, drafts=[GOOD_DRAFT])
+    loop = AgencyLoop(_config(tmp_path), client, runs_dir)  # type: ignore[arg-type]
+    state = loop.start("retry ok", run_id="run_retry", urls=["https://example.com/real"])
+
+    assert state.status == "PASSED_GATE"
+    assert client.calls.count("curator") == 2
+    assert "drafter" in client.calls

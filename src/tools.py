@@ -64,6 +64,13 @@ def _resolve_under_workspace(path: str | Path, workspace: Path) -> Path | None:
     return candidate
 
 
+def extract_html_title(html: str) -> str:
+    match = re.search(r"<title[^>]*>(.*?)</title>", html, flags=re.IGNORECASE | re.DOTALL)
+    if not match:
+        return ""
+    return re.sub(r"\s+", " ", match.group(1)).strip()
+
+
 def fetch_url(
     url: str,
     *,
@@ -76,9 +83,11 @@ def fetch_url(
     try:
         resp = http.get(url, timeout=timeout)
         resp.raise_for_status()
+        title = extract_html_title(resp.text)
         text = html_to_text(resp.text)
         payload = {
             "text": text,
+            "title": title,
             "injection_flagged": is_prompt_injection(text),
         }
         return ToolResult(

@@ -5,6 +5,10 @@ budgets:
   max_run_seconds: 180
   max_input_tokens_per_run: 60000
   max_output_tokens_per_run: 12000
+# Research: search is OFF by default (no paid search dependency).
+# When false, only CLI/API URLs, prompt URLs, sources.md, and pasted text are used.
+research:
+  search_enabled: false
 roles:
   curator:
     model: gemini/gemini-3.1-flash-lite
