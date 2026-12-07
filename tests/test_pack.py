@@ -240,9 +240,11 @@ def test_pack_approval_surface_hashes_verify(tmp_path: Path) -> None:
         formats=["walking_reel"],
     )
     surface = pack.surfaces[0]
+    primary = runs / "run_hash" / "pack" / "reel_script.txt"
+    approved = primary.read_text(encoding="utf-8")
     write_approval_manifest(
         "run_hash",
-        GOOD,
+        approved,
         runs_dir=runs,
         rule_commit_sha="b" * 40,
         approved_at=datetime.now(timezone.utc),
@@ -254,8 +256,6 @@ def test_pack_approval_surface_hashes_verify(tmp_path: Path) -> None:
             )
         ],
     )
-    primary = runs / "run_hash" / "pack" / "reel_script.txt"
-    # Primary text file may include trailing newline from writer
     verify_hash("run_hash", primary, runs_dir=runs)
 
 
