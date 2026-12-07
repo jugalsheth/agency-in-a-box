@@ -5,3 +5,8 @@ formats_enabled:
   - linkedin_post
   - linkedin_carousel
   - newsletter_item
+theme:
+  bg: "#1b3a2f"
+  fg: "#f4f1ea"
+  accent: "#c4a35a"
+  logo_text: "Jordan Hale"

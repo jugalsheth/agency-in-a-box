@@ -146,6 +146,33 @@ def assemble_pack(
         )
         surfaces.append(asset)
 
+    from src.producer import assemble_producer_artifacts
+
+    present = [s.format for s in surfaces if s.status == "ok"]
+    assemble_producer_artifacts(
+        state=state,
+        pack_dir=pack_dir,
+        profile_dir=profile_dir,
+        surfaces_present=present,
+    )
+    # Refresh hashes after teleprompter / render rewrites.
+    refreshed: list[SurfaceAsset] = []
+    for surface in surfaces:
+        if surface.status != "ok":
+            refreshed.append(surface)
+            continue
+        rel = surface.path[len("pack/") :] if surface.path.startswith("pack/") else surface.path
+        path = pack_dir / rel
+        refreshed.append(
+            _asset_for(
+                format_type=surface.format,
+                path=path,
+                pack_dir=pack_dir,
+                status="ok",
+            )
+        )
+    surfaces = refreshed
+
     failed = [s for s in surfaces if s.status == "failed"]
     status: str = "complete"
     if failed and len(failed) == len(surfaces):
