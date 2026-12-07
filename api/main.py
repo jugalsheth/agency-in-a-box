@@ -10,7 +10,7 @@ from difflib import unified_diff
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -22,15 +22,18 @@ from api.schemas import (
     HealthResponse,
     MemoryResponse,
     MomentOut,
+    PackViewResponse,
     ProfileInitRequest,
     ProfileInitResponse,
     ReviewRequest,
     RolesPatchRequest,
     RunDetailResponse,
     RunSummary,
+    SurfaceView,
     TopicOut,
 )
 from src.config import AppConfig, load_config, save_role_overrides
+from src.formats import load_formats_enabled
 from src.llm import ModelClient
 from src.loop import AgencyLoop
 from src.memory import MemoryStore
@@ -43,9 +46,16 @@ from src.profile_init import (
     is_complete_profile,
     scaffold_profile,
 )
-from src.publish_check import current_rule_commit_sha
+from src.publish_check import current_rule_commit_sha, load_approval_manifest
 from src.review import apply_review
-from src.schemas import ContentPack, HumanFeedback, MomentItem, RunState, TopicEntry
+from src.schemas import (
+    ApprovalManifest,
+    ContentPack,
+    HumanFeedback,
+    MomentItem,
+    RunState,
+    TopicEntry,
+)
 from src.trace import TraceLedger, TraceRecord
 
 app = FastAPI(title="agency-in-a-box")
@@ -129,11 +139,17 @@ def _list_profiles() -> list[str]:
 
 
 def _config_response(cfg: AppConfig) -> ConfigResponse:
+    formats: list[str] = []
+    try:
+        formats = load_formats_enabled(cfg.profile_dir)
+    except (OSError, ValueError):
+        formats = []
     return ConfigResponse(
         profile=cfg.profile,
         roles=cfg.roles,
         budgets=cfg.budgets,
         profiles=_list_profiles(),
+        formats_enabled=formats,
     )
 
 
@@ -247,6 +263,8 @@ def _execute_run(
             urls=list(body.urls),
             text_blobs=list(body.text_sources),
             build_pack=body.build_pack,
+            formats=list(body.formats) or None,
+            quality=body.quality,
         )
     except Exception as exc:  # noqa: BLE001 - background boundary must persist failure
         try:
@@ -282,20 +300,26 @@ def create_run(
 def list_runs(runs_dir: Path = Depends(get_runs_dir)) -> list[RunSummary]:
     if not runs_dir.is_dir():
         return []
-    states = [_read_state(p / "state.json") for p in runs_dir.iterdir() if p.is_dir()]
-    rows = [
-        RunSummary(
-            run_id=s.run_id,
-            status=s.status,
-            profile=s.profile,
-            created_at=s.created_at,
-            updated_at=s.updated_at,
-            raw_prompt=s.raw_prompt,
-            termination_reason=s.termination_reason,
+    rows: list[RunSummary] = []
+    for path in runs_dir.iterdir():
+        if not path.is_dir():
+            continue
+        state = _read_state(path / "state.json")
+        if state is None:
+            continue
+        rows.append(
+            RunSummary(
+                run_id=state.run_id,
+                status=state.status,
+                profile=state.profile,
+                created_at=state.created_at,
+                updated_at=state.updated_at,
+                raw_prompt=state.raw_prompt,
+                termination_reason=state.termination_reason,
+                exported=(path / "export" / "exported.json").is_file(),
+                published_logged=(path / "outcomes.json").is_file(),
+            )
         )
-        for s in states
-        if s is not None
-    ]
     return sorted(rows, key=lambda r: r.created_at, reverse=True)
 
 
@@ -339,6 +363,52 @@ def _draft_diff(state: RunState) -> str:
     return "\n".join(lines)
 
 
+def _load_approval(run_dir: Path, run_id: str, runs_dir: Path) -> ApprovalManifest | None:
+    if not (run_dir / "approval_manifest.json").is_file():
+        return None
+    try:
+        return load_approval_manifest(run_id, runs_dir=runs_dir)
+    except (OSError, ValueError):
+        return None
+
+
+def _pack_view(pack: ContentPack, *, runs_dir: Path) -> PackViewResponse:
+    run_dir = runs_dir / pack.run_id
+    views: list[SurfaceView] = []
+    for surface in pack.surfaces:
+        rel = surface.path
+        if rel.startswith("pack/"):
+            rel = rel[len("pack/") :]
+        path = run_dir / "pack" / rel
+        text = ""
+        if path.is_file():
+            try:
+                text = path.read_text(encoding="utf-8")
+            except OSError:
+                text = ""
+        views.append(
+            SurfaceView(
+                format=surface.format,
+                path=surface.path,
+                sha256=surface.sha256,
+                word_count=surface.word_count,
+                status=surface.status,
+                error=surface.error,
+                text=text,
+            )
+        )
+    return PackViewResponse(
+        pack_id=pack.pack_id,
+        run_id=pack.run_id,
+        profile=pack.profile,
+        claim_set=list(pack.claim_set),
+        surfaces=views,
+        costs=pack.costs,
+        status=pack.status,
+        primary_format=pack.primary_format,
+    )
+
+
 @app.get("/runs/{run_id}", response_model=RunDetailResponse)
 def get_run(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> RunDetailResponse:
     run_dir = _run_dir(runs_dir, run_id)
@@ -351,21 +421,31 @@ def get_run(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> RunDetailRes
         feedback=_load_feedback(run_dir / "human_feedback.json"),
         draft_diff=_draft_diff(state),
         final_draft=state.final_draft,
+        approval=_load_approval(run_dir, run_id, runs_dir),
+        exported=(run_dir / "export" / "exported.json").is_file(),
     )
 
 
-@app.get("/runs/{run_id}/pack", response_model=ContentPack)
-def get_pack(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> ContentPack:
+@app.get("/runs/{run_id}/pack", response_model=PackViewResponse)
+def get_pack(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> PackViewResponse:
     pack = load_pack(run_id, runs_dir=runs_dir)
     if pack is None:
         raise HTTPException(status_code=404, detail=f"pack not found: {run_id}")
-    return pack
+    return _pack_view(pack, runs_dir=runs_dir)
 
 
 @app.get("/runs/{run_id}/pack/export")
-def export_pack(run_id: str, runs_dir: Path = Depends(get_runs_dir)) -> FileResponse:
+def export_pack(
+    run_id: str,
+    exclude: list[str] = Query(default=[]),
+    runs_dir: Path = Depends(get_runs_dir),
+) -> FileResponse:
     try:
-        zip_path = export_pack_zip(run_id, runs_dir=runs_dir)
+        zip_path = export_pack_zip(
+            run_id,
+            runs_dir=runs_dir,
+            exclude_formats=list(exclude),
+        )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return FileResponse(

@@ -1,26 +1,50 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import { ComposeRitual } from "@/components/ComposeRitual";
-import { InsightsSheet } from "@/components/InsightsSheet";
+import {
+  InsightsSheet,
+  type PackAcceptanceStats,
+} from "@/components/InsightsSheet";
 import { JourneyRail } from "@/components/JourneyRail";
 import { ManuscriptPage } from "@/components/ManuscriptPage";
 import { MemoryGallery } from "@/components/MemoryGallery";
 import { OnboardingModal } from "@/components/OnboardingModal";
+import { PackSurfaces } from "@/components/PackSurfaces";
 import { PastPiecesRail } from "@/components/PastPiecesRail";
 import { RemovePieceConfirm } from "@/components/RemovePieceConfirm";
 import { ReviewActions } from "@/components/ReviewActions";
 import { SettingsSheet } from "@/components/SettingsSheet";
 import { StudioChrome } from "@/components/StudioChrome";
-import { ApiError, createRun, deleteRun, getMemory, listRuns } from "@/lib/api";
+import {
+  ApiError,
+  createRun,
+  deleteRun,
+  getConfig,
+  getMemory,
+  getPack,
+  listRuns,
+} from "@/lib/api";
 import { useHealth, useRunPolling, useToast } from "@/lib/hooks";
 import { plainFailureReason, studioPhase } from "@/lib/journey";
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from "@/lib/storage";
 import type { CockpitPrefs } from "@/lib/storage";
 import { isInFlight } from "@/lib/types";
-import type { MomentOut, RunSummary } from "@/lib/types";
+import type {
+  MomentOut,
+  PackView,
+  QualityTier,
+  RunSummary,
+} from "@/lib/types";
 
 const PERSIST_DEBOUNCE_MS = 300;
+const DEFAULT_FORMATS = [
+  "walking_reel",
+  "talking_head",
+  "linkedin_post",
+  "linkedin_carousel",
+  "newsletter_item",
+];
 
 export default function Home() {
   const [prefs, setPrefs] = useState<CockpitPrefs>(DEFAULT_PREFS);
@@ -28,6 +52,12 @@ export default function Home() {
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [composing, setComposing] = useState(true);
   const [brief, setBrief] = useState("");
+  const [urls, setUrls] = useState<string[]>([]);
+  const [formats, setFormats] = useState<string[]>(DEFAULT_FORMATS);
+  const [availableFormats, setAvailableFormats] = useState<string[]>(DEFAULT_FORMATS);
+  const [quality, setQuality] = useState<QualityTier>("standard");
+  const [profiles, setProfiles] = useState<string[]>(["sample"]);
+  const [queueProfile, setQueueProfile] = useState<string>("all");
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [runs, setRuns] = useState<RunSummary[]>([]);
@@ -40,6 +70,8 @@ export default function Home() {
   const [pendingRemove, setPendingRemove] = useState<RunSummary | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [insightPack, setInsightPack] = useState<PackView | null>(null);
+  const [packStats, setPackStats] = useState<PackAcceptanceStats | null>(null);
 
   const health = useHealth();
   const { message: toast, notify } = useToast();
@@ -69,8 +101,30 @@ export default function Home() {
 
   const unreachable = health === "bad";
   const listVersion = detail
-    ? `${detail.state.run_id}:${detail.state.status}:${detail.state.updated_at}`
+    ? `${detail.state.run_id}:${detail.state.status}:${detail.state.updated_at}:${detail.exported ? "1" : "0"}`
     : "";
+
+  useEffect(() => {
+    let cancelled = false;
+    getConfig(prefs.profile)
+      .then((cfg) => {
+        if (cancelled) return;
+        const enabled =
+          cfg.formats_enabled?.length > 0 ? cfg.formats_enabled : DEFAULT_FORMATS;
+        setAvailableFormats(enabled);
+        setFormats((prev) => {
+          const kept = prev.filter((f) => enabled.includes(f));
+          return kept.length > 0 ? kept : enabled;
+        });
+        setProfiles(cfg.profiles.length > 0 ? cfg.profiles : ["sample"]);
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableFormats(DEFAULT_FORMATS);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefs.profile, unreachable]);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,29 +156,117 @@ export default function Home() {
     };
   }, [prefs.profile, prefs.as_of, listVersion, reloadTick]);
 
+  useEffect(() => {
+    if (!insightsOpen || !selectedRunId) return;
+    let cancelled = false;
+    getPack(selectedRunId)
+      .then((p) => {
+        if (!cancelled) setInsightPack(p);
+      })
+      .catch(() => {
+        if (!cancelled) setInsightPack(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [insightsOpen, selectedRunId, listVersion]);
+
+  useEffect(() => {
+    if (!insightsOpen) return;
+    const approved = runs.filter((r) => r.status === "APPROVED").slice(0, 12);
+    let cancelled = false;
+    const apply = (stats: PackAcceptanceStats): void => {
+      if (!cancelled) setPackStats(stats);
+    };
+    if (approved.length === 0) {
+      queueMicrotask(() =>
+        apply({
+          acceptedPacks: 0,
+          totalPacks: 0,
+          costPerAccepted: null,
+          bySurface: [],
+        }),
+      );
+      return () => {
+        cancelled = true;
+      };
+    }
+    Promise.all(approved.map((r) => getPack(r.run_id).catch(() => null))).then(
+      (packs) => {
+        const present = packs.filter((p): p is PackView => p !== null);
+        const totalUsd = present.reduce(
+          (sum, p) => sum + (p.costs.total_usd || 0),
+          0,
+        );
+        const byFormat = new Map<string, { ok: number; failed: number }>();
+        for (const p of present) {
+          for (const s of p.surfaces) {
+            const row = byFormat.get(s.format) ?? { ok: 0, failed: 0 };
+            if (s.status === "ok") row.ok += 1;
+            else row.failed += 1;
+            byFormat.set(s.format, row);
+          }
+        }
+        apply({
+          acceptedPacks: present.length,
+          totalPacks: present.length,
+          costPerAccepted:
+            present.length > 0 && totalUsd > 0
+              ? totalUsd / present.length
+              : null,
+          bySurface: Array.from(byFormat.entries()).map(([format, counts]) => ({
+            format,
+            ...counts,
+          })),
+        });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [insightsOpen, runs]);
+
   const phase = studioPhase(detail?.state.status, detail?.state.attempts ?? []);
   const showCompose = composing || !selectedRunId;
   const canRemoveSelected =
     detail !== null && !isInFlight(detail.state.status) && !unreachable;
 
+  const queueProfiles = useMemo(() => {
+    const fromRuns = Array.from(new Set(runs.map((r) => r.profile)));
+    return Array.from(new Set([...profiles, ...fromRuns])).sort();
+  }, [profiles, runs]);
+
   const launchWith = async (
     prompt: string,
     profile: string,
+    opts?: {
+      urls?: string[];
+      formats?: string[];
+      quality?: QualityTier;
+    },
   ): Promise<void> => {
     const trimmed = prompt.trim();
     if (!trimmed) return;
     setLaunching(true);
     setLaunchError(null);
     try {
+      const cleanUrls = (opts?.urls ?? urls)
+        .map((u) => u.trim())
+        .filter((u) => u.length > 0);
       const res = await createRun({
         prompt: trimmed,
         profile,
         force: prefs.force,
         as_of: prefs.as_of,
+        urls: cleanUrls,
+        build_pack: true,
+        formats: opts?.formats ?? formats,
+        quality: opts?.quality ?? quality,
       });
       setSelectedRunId(res.run_id);
       setComposing(false);
       setBrief("");
+      setUrls([]);
       setReloadTick((n) => n + 1);
       notify("Writing started");
     } catch (err) {
@@ -222,9 +364,12 @@ export default function Home() {
           <PastPiecesRail
             runs={runs}
             selectedRunId={selectedRunId}
+            profileFilter={queueProfile}
+            profiles={queueProfiles}
             onSelect={selectRun}
             onNewPiece={newPiece}
             onRequestRemove={requestRemove}
+            onProfileFilter={setQueueProfile}
           />
           <main className="stage-main">
             {!prefs.onboardingDismissed ? (
@@ -253,10 +398,17 @@ export default function Home() {
             {showCompose ? (
               <ComposeRitual
                 brief={brief}
+                urls={urls}
+                formats={formats}
+                availableFormats={availableFormats}
+                quality={quality}
                 launching={launching}
                 unreachable={unreachable}
                 error={launchError}
                 onBriefChange={setBrief}
+                onUrlsChange={setUrls}
+                onFormatsChange={setFormats}
+                onQualityChange={setQuality}
                 onLaunch={launch}
               />
             ) : detail ? (
@@ -267,6 +419,7 @@ export default function Home() {
                   </div>
                 ) : null}
                 <ManuscriptPage detail={detail} phase={phase} moments={moments} />
+                <PackSurfaces detail={detail} onNotify={notify} />
                 <ReviewActions
                   detail={detail}
                   unreachable={unreachable}
@@ -307,6 +460,7 @@ export default function Home() {
                           updated_at: detail.state.updated_at,
                           raw_prompt: detail.state.raw_prompt,
                           termination_reason: detail.state.termination_reason,
+                          exported: detail.exported,
                         })
                       }
                     >
@@ -343,6 +497,9 @@ export default function Home() {
         open={insightsOpen}
         onClose={() => setInsightsOpen(false)}
         detail={detail}
+        pack={insightsOpen ? insightPack : null}
+        runs={runs}
+        packStats={insightsOpen ? packStats : null}
         onNotify={notify}
       />
       <OnboardingModal
@@ -352,7 +509,10 @@ export default function Home() {
         onProfileCreated={(slug) => updatePrefs({ profile: slug, onboardingDismissed: true })}
         onRunSample={async (prompt) => {
           updatePrefs({ profile: "sample", activeTab: "studio" });
-          await launchWith(prompt, "sample");
+          await launchWith(prompt, "sample", {
+            formats: availableFormats,
+            quality: "standard",
+          });
         }}
         onNotify={notify}
       />

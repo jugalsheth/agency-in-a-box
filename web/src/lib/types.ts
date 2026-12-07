@@ -51,6 +51,7 @@ export interface ConfigResponse {
   roles: Record<string, RoleConfig>;
   budgets: Budgets;
   profiles: string[];
+  formats_enabled: string[];
 }
 
 export interface RolePatch {
@@ -70,13 +71,22 @@ export interface RunSummary {
   updated_at: string;
   raw_prompt: string;
   termination_reason: string | null;
+  exported?: boolean;
+  published_logged?: boolean;
 }
+
+export type QualityTier = "standard" | "premium";
 
 export interface CreateRunRequest {
   prompt: string;
   profile: string;
   force: boolean;
   as_of: string | null;
+  urls?: string[];
+  text_sources?: string[];
+  build_pack?: boolean;
+  formats?: string[];
+  quality?: QualityTier;
 }
 
 export interface CreateRunResponse {
@@ -170,12 +180,55 @@ export interface HumanFeedback {
   reviewed_at: string;
 }
 
+export interface SurfaceHashItem {
+  format: string;
+  path: string;
+  sha256: string;
+}
+
+export interface ApprovalManifest {
+  run_id: string;
+  normalized_sha256: string;
+  rule_commit_sha: string;
+  approved_at: string;
+  approved_text: string;
+  surface_hashes: SurfaceHashItem[];
+}
+
 export interface RunDetail {
   state: RunState;
   trace: TraceRecord[];
   feedback: HumanFeedback | null;
   draft_diff: string;
   final_draft: string | null;
+  approval?: ApprovalManifest | null;
+  exported?: boolean;
+}
+
+export interface PackCosts {
+  total_usd: number;
+  by_surface: string[];
+  notes: string;
+}
+
+export interface SurfaceView {
+  format: string;
+  path: string;
+  sha256: string;
+  word_count: number;
+  status: "ok" | "failed";
+  error: string | null;
+  text: string;
+}
+
+export interface PackView {
+  pack_id: string;
+  run_id: string;
+  profile: string;
+  surfaces: SurfaceView[];
+  costs: PackCosts;
+  status: "complete" | "partial" | "failed";
+  primary_format: string;
 }
 
 export type ReviewAction = "approve" | "edit" | "reject";

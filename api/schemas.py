@@ -7,7 +7,14 @@ from pydantic import BaseModel, Field
 
 from src.config import Budgets, ReasoningEffort, RoleConfig
 from src.profile_init import StarterMoment, ToneStyle
-from src.schemas import HumanFeedback, RunState, RunStatus
+from src.schemas import (
+    ApprovalManifest,
+    Claim,
+    HumanFeedback,
+    PackCosts,
+    RunState,
+    RunStatus,
+)
 from src.trace import TraceRecord
 
 
@@ -20,6 +27,7 @@ class ConfigResponse(BaseModel):
     roles: dict[str, RoleConfig]
     budgets: Budgets
     profiles: list[str]
+    formats_enabled: list[str] = Field(default_factory=list)
 
 
 class RolePatch(BaseModel):
@@ -39,6 +47,8 @@ class CreateRunRequest(BaseModel):
     urls: list[str] = Field(default_factory=list)
     text_sources: list[str] = Field(default_factory=list)
     build_pack: bool = True
+    formats: list[str] = Field(default_factory=list)
+    quality: Literal["standard", "premium"] = "standard"
 
 
 class CreateRunResponse(BaseModel):
@@ -54,6 +64,8 @@ class RunSummary(BaseModel):
     updated_at: datetime
     raw_prompt: str
     termination_reason: str | None = None
+    exported: bool = False
+    published_logged: bool = False
 
 
 class RunDetailResponse(BaseModel):
@@ -62,6 +74,8 @@ class RunDetailResponse(BaseModel):
     feedback: HumanFeedback | None = None
     draft_diff: str
     final_draft: str | None = None
+    approval: ApprovalManifest | None = None
+    exported: bool = False
 
 
 class ReviewRequest(BaseModel):
@@ -69,6 +83,27 @@ class ReviewRequest(BaseModel):
     rationale: str
     edited_text: str | None = None
     failure_tags: list[str] | None = None
+
+
+class SurfaceView(BaseModel):
+    format: str
+    path: str
+    sha256: str
+    word_count: int = 0
+    status: Literal["ok", "failed"] = "ok"
+    error: str | None = None
+    text: str = ""
+
+
+class PackViewResponse(BaseModel):
+    pack_id: str
+    run_id: str
+    profile: str
+    claim_set: list[Claim] = Field(default_factory=list)
+    surfaces: list[SurfaceView] = Field(default_factory=list)
+    costs: PackCosts = Field(default_factory=PackCosts)
+    status: Literal["complete", "partial", "failed"] = "complete"
+    primary_format: str = "walking_reel"
 
 
 class MomentOut(BaseModel):

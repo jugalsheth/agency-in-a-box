@@ -6,6 +6,7 @@ import type {
   HumanFeedback,
   MemoryResponse,
   OnboardingSpecResponse,
+  PackView,
   ProfileInitRequest,
   ProfileInitResponse,
   ReviewRequest,
@@ -95,6 +96,17 @@ export function listRuns(): Promise<RunSummary[]> {
 
 export function getRun(runId: string): Promise<RunDetail> {
   return request<RunDetail>(`/runs/${encodeURIComponent(runId)}`);
+}
+
+export function getPack(runId: string): Promise<PackView> {
+  return request<PackView>(`/runs/${encodeURIComponent(runId)}/pack`);
+}
+
+export function exportPackUrl(runId: string, exclude: string[] = []): string {
+  const sp = new URLSearchParams();
+  for (const fmt of exclude) sp.append("exclude", fmt);
+  const q = sp.toString();
+  return `${API_URL}/runs/${encodeURIComponent(runId)}/pack/export${q ? `?${q}` : ""}`;
 }
 
 export function deleteRun(runId: string): Promise<void> {
