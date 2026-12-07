@@ -136,11 +136,12 @@ Live region: announce journey step changes politely.
 
 - `StudioChrome` — Agency wordmark, Studio/Memory, profile chip, health pulse, Settings
 - `JourneyRail` — Gathering → Writing → Checking → Scoring → Ready
-- `PastPiecesRail` — recent pieces + New piece
-- `ComposeRitual` — “What should we make?” + Start writing
+- `PastPiecesRail` — content queue (Drafting → Gated → Approved → Exported → Published-logged) + profile/stage filters
+- `ComposeRitual` — brief + source URLs + surface toggles + quality tier
 - `ManuscriptPage` — floating paper, title, body, moment chips
-- `ReviewActions` — Approve / Tweak / Pass + why
-- `InsightsSheet` — progressive QC
+- `PackSurfaces` — pack tabs/cards with copy, hash-verify, exclude-from-export, zip download
+- `ReviewActions` — one Approve / Tweak / Pass for the whole pack
+- `InsightsSheet` — progressive QC + cost-per-accepted-pack / surface acceptance
 - `SettingsSheet` — profile, force, as-of, roles
 - `MemoryGallery` — moments + topics
 

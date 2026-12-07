@@ -1,4 +1,34 @@
-import type { DraftAttempt, RunStatus } from "./types";
+import type { DraftAttempt, RunStatus, RunSummary } from "./types";
+
+export const SURFACE_LABELS: Record<string, string> = {
+  walking_reel: "Reel",
+  talking_head: "Talking head",
+  linkedin_post: "LinkedIn",
+  linkedin_carousel: "Carousel",
+  newsletter_item: "Newsletter",
+};
+
+export function surfaceLabel(format: string): string {
+  return SURFACE_LABELS[format] ?? format.replace(/_/g, " ");
+}
+
+/** Pipeline stage for the past-pieces queue (Drafting → … → Published-logged). */
+export function pipelineStage(run: RunSummary): string {
+  if (run.published_logged) return "Published-logged";
+  if (run.exported) return "Exported";
+  if (run.status === "APPROVED") return "Approved";
+  if (run.status === "PASSED_GATE") return "Gated";
+  if (run.status === "REJECTED" || run.status.startsWith("FAILED_")) return "Stopped";
+  if (
+    run.status === "INIT" ||
+    run.status === "CURATED" ||
+    run.status === "DRAFTING" ||
+    run.status === "GATED"
+  ) {
+    return "Drafting";
+  }
+  return run.status;
+}
 
 export const JOURNEY_STEPS = [
   "Gathering",

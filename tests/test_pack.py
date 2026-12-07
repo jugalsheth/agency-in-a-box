@@ -204,6 +204,29 @@ def test_pack_export_zip_contains_only_pack_files(tmp_path: Path) -> None:
     assert "reel_script.txt" in names
     assert not any("trace" in n for n in names)
     assert not any(".env" in n for n in names)
+    assert (runs / "run_zip" / "export" / "exported.json").is_file()
+
+
+def test_pack_export_can_exclude_formats(tmp_path: Path) -> None:
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    state = _state("run_excl")
+    assemble_pack(
+        state,
+        profile_dir=SAMPLE,
+        runs_dir=runs,
+        client=PackClient(),
+        formats=["walking_reel", "linkedin_post"],
+    )
+    zip_path = export_pack_zip(
+        "run_excl",
+        runs_dir=runs,
+        exclude_formats=["linkedin_post"],
+    )
+    with zipfile.ZipFile(zip_path) as zf:
+        names = zf.namelist()
+    assert "reel_script.txt" in names
+    assert "linkedin_post.txt" not in names
 
 
 def test_phase1_manifest_still_verifies_without_surface_hashes(tmp_path: Path) -> None:

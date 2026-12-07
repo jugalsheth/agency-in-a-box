@@ -121,6 +121,8 @@ class AgencyLoop:
         self._source_urls: list[str] = []
         self._text_blobs: list[str] = []
         self._build_pack = False
+        self._pack_formats: list[str] | None = None
+        self._quality = "standard"
 
     def start(
         self,
@@ -132,6 +134,8 @@ class AgencyLoop:
         urls: list[str] | None = None,
         text_blobs: list[str] | None = None,
         build_pack: bool = False,
+        formats: list[str] | None = None,
+        quality: str = "standard",
     ) -> RunState:
         rid = run_id or f"run_{uuid.uuid4().hex[:12]}"
         now = _utc_now()
@@ -139,6 +143,8 @@ class AgencyLoop:
         self._source_urls = list(urls or [])
         self._text_blobs = list(text_blobs or [])
         self._build_pack = build_pack
+        self._pack_formats = list(formats) if formats else None
+        self._quality = quality
         state = RunState(
             run_id=rid,
             profile=self._config.profile,
@@ -509,6 +515,7 @@ class AgencyLoop:
             profile_dir=self._config.profile_dir,
             runs_dir=self._runs_dir,
             client=self._client,
+            formats=self._pack_formats,
             primary_usd=0.0,
         )
 

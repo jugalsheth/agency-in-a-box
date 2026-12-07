@@ -266,19 +266,49 @@ def load_pack(run_id: str, *, runs_dir: Path) -> ContentPack | None:
     return ContentPack.model_validate_json(path.read_text(encoding="utf-8"))
 
 
-def export_pack_zip(run_id: str, *, runs_dir: Path) -> Path:
+def export_pack_zip(
+    run_id: str,
+    *,
+    runs_dir: Path,
+    exclude_formats: list[str] | None = None,
+) -> Path:
     pack_dir = runs_dir / run_id / "pack"
     if not pack_dir.is_dir():
         raise FileNotFoundError(f"no pack for run {run_id}")
     pack = load_pack(run_id, runs_dir=runs_dir)
     slug = pack.pack_id if pack else f"pack_{run_id}"
+    excluded = set(exclude_formats or [])
+    skip_rels: set[str] = set()
+    if pack is not None and excluded:
+        for surface in pack.surfaces:
+            if surface.format not in excluded:
+                continue
+            rel = surface.path
+            if rel.startswith("pack/"):
+                rel = rel[len("pack/") :]
+            skip_rels.add(rel)
     export_dir = runs_dir / run_id / "export"
     export_dir.mkdir(parents=True, exist_ok=True)
     zip_path = export_dir / f"{slug}.zip"
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(pack_dir.rglob("*")):
-            if path.is_file():
-                zf.write(path, arcname=str(path.relative_to(pack_dir)))
+            if not path.is_file():
+                continue
+            arc = str(path.relative_to(pack_dir)).replace("\\", "/")
+            if arc in skip_rels:
+                continue
+            zf.write(path, arcname=arc)
+    marker = export_dir / "exported.json"
+    atomic_write_text(
+        marker,
+        json.dumps(
+            {
+                "run_id": run_id,
+                "exported_at": _utc_now().isoformat(),
+                "excluded_formats": sorted(excluded),
+            }
+        ),
+    )
     return zip_path
 
 
