@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from pathlib import Path
 
+from src.outcomes import collect_format_outcome_stats, collect_hook_performance
 from src.schemas import RunState, TagCount, TelemetrySummary
 from src.trace import TraceRecord
 
@@ -93,6 +94,8 @@ def summarize_telemetry(
             silent_cost_zero_run_ids=[],
             undercounted_cost_calls=0,
             undercounted_cost_run_ids=[],
+            hook_performance=[],
+            format_outcome_stats=[],
         )
 
     status_counter: Counter[str] = Counter()
@@ -154,4 +157,6 @@ def summarize_telemetry(
         silent_cost_zero_run_ids=silent_ids,
         undercounted_cost_calls=undercounted_calls,
         undercounted_cost_run_ids=undercounted_ids,
+        hook_performance=collect_hook_performance(runs_dir, profile=profile),
+        format_outcome_stats=collect_format_outcome_stats(runs_dir, profile=profile),
     )

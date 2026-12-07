@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -360,6 +360,58 @@ class FeedbackSummary(BaseModel):
     proposals: list[RuleProposal]
 
 
+class MetricSnapshot(BaseModel):
+    day_offset: Literal[1, 7, 14]
+    views: int | None = None
+    likes: int | None = None
+    comments: int | None = None
+    shares: int | None = None
+    saves: int | None = None
+    follows_gained: int | None = None
+
+
+class OutcomeRecord(BaseModel):
+    pack_id: str
+    surface: str
+    published_at: date
+    published_url: str | None = None
+    metrics: list[MetricSnapshot] = Field(default_factory=list)
+    hook_text: str | None = None
+
+
+class HookRecord(BaseModel):
+    id: str
+    text: str
+    format: str
+    used_count: int = 0
+    run_id: str | None = None
+    published_url: str | None = None
+    views: int | None = None
+    follows_gained: int | None = None
+    follows_per_view: float | None = None
+    last_outcome_at: date | None = None
+
+
+class HookPerfRow(BaseModel):
+    hook_text: str
+    surface: str
+    views: int
+    follows_gained: int
+    follows_per_view: float
+    run_id: str = ""
+    pack_id: str = ""
+
+
+class FormatOutcomeStats(BaseModel):
+    format: str
+    acceptance_rate: float | None = None
+    median_views: float | None = None
+    median_follows_per_view: float | None = None
+    outcomes: int = 0
+    accepted: int = 0
+    total: int = 0
+
+
 class TelemetrySummary(BaseModel):
     profile_filter: str | None = None
     runs_scanned: int
@@ -374,3 +426,5 @@ class TelemetrySummary(BaseModel):
     silent_cost_zero_run_ids: list[str]
     undercounted_cost_calls: int
     undercounted_cost_run_ids: list[str]
+    hook_performance: list[HookPerfRow] = Field(default_factory=list)
+    format_outcome_stats: list[FormatOutcomeStats] = Field(default_factory=list)

@@ -231,6 +231,44 @@ export interface PackView {
   primary_format: string;
 }
 
+export interface MetricSnapshot {
+  day_offset: 1 | 7 | 14;
+  views?: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  shares?: number | null;
+  saves?: number | null;
+  follows_gained?: number | null;
+}
+
+export interface OutcomeRecord {
+  pack_id: string;
+  surface: string;
+  published_at: string;
+  published_url: string | null;
+  metrics: MetricSnapshot[];
+  hook_text: string | null;
+}
+
+export interface OutcomeCreateRequest {
+  surface: string;
+  published_url?: string | null;
+  published_at?: string | null;
+  hook_text?: string | null;
+  metrics?: MetricSnapshot[];
+  profile?: string;
+}
+
+export interface HookPerfRow {
+  hook_text: string;
+  surface: string;
+  views: number;
+  follows_gained: number;
+  follows_per_view: number;
+  run_id: string;
+  pack_id: string;
+}
+
 export type ReviewAction = "approve" | "edit" | "reject";
 
 export interface ReviewRequest {

@@ -11,6 +11,8 @@ from src.schemas import (
     ApprovalManifest,
     Claim,
     HumanFeedback,
+    MetricSnapshot,
+    OutcomeRecord,
     PackCosts,
     RunState,
     RunStatus,
@@ -104,6 +106,20 @@ class PackViewResponse(BaseModel):
     costs: PackCosts = Field(default_factory=PackCosts)
     status: Literal["complete", "partial", "failed"] = "complete"
     primary_format: str = "walking_reel"
+
+
+class OutcomeCreateRequest(BaseModel):
+    surface: str = Field(min_length=1)
+    published_url: str | None = None
+    published_at: date | None = None
+    hook_text: str | None = None
+    metrics: list[MetricSnapshot] = Field(default_factory=list)
+    profile: str = "sample"
+
+
+class OutcomeListResponse(BaseModel):
+    run_id: str
+    outcomes: list[OutcomeRecord]
 
 
 class MomentOut(BaseModel):

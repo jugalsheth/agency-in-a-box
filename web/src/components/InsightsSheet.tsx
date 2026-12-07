@@ -3,13 +3,14 @@
 import { SoftSheet } from "./SoftSheet";
 import { CopyButton } from "./CopyButton";
 import { surfaceLabel } from "@/lib/journey";
-import type { PackView, RunDetail, RunSummary } from "@/lib/types";
+import type { HookPerfRow, PackView, RunDetail, RunSummary } from "@/lib/types";
 
 export interface PackAcceptanceStats {
   acceptedPacks: number;
   totalPacks: number;
   costPerAccepted: number | null;
   bySurface: { format: string; ok: number; failed: number }[];
+  hooks: HookPerfRow[];
 }
 
 interface InsightsSheetProps {
@@ -98,9 +99,22 @@ export function InsightsSheet({
                 </span>
               ))}
             </div>
-            <p className="panel-muted" style={{ margin: "8px 0 0", fontSize: "var(--text-xs)" }}>
-              Hook / outcome table arrives with Slice F.
-            </p>
+            {packStats?.hooks && packStats.hooks.length > 0 ? (
+              <div style={{ marginTop: 12, display: "grid", gap: 4 }}>
+                <div className="section-label">Hook performance</div>
+                {packStats.hooks.slice(0, 8).map((h) => (
+                  <span key={`${h.run_id}-${h.hook_text}`} className="mono panel-muted">
+                    {surfaceLabel(h.surface)} · {h.hook_text.slice(0, 42)}
+                    {h.hook_text.length > 42 ? "…" : ""} · {h.views} views ·{" "}
+                    {h.follows_per_view.toFixed(4)} f/v
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="panel-muted" style={{ margin: "8px 0 0", fontSize: "var(--text-xs)" }}>
+                Log a published outcome on an approved pack to see hook performance.
+              </p>
+            )}
           </div>
 
           {pack ? (

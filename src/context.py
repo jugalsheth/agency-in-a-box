@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from src.outcomes import strategist_hooks_block
 from src.schemas import ContentBrief, GateSummary, MemoryLookupResult
 
 _UNTRUSTED_BOUNDARY = (
@@ -17,9 +18,18 @@ _NO_INVENT_MOMENTS = (
 
 
 class ContextBuilder:
-    def __init__(self, profile_dir: Path, *, max_source_chars: int = 4000) -> None:
+    def __init__(
+        self,
+        profile_dir: Path,
+        *,
+        max_source_chars: int = 4000,
+        runs_dir: Path | None = None,
+        profile: str | None = None,
+    ) -> None:
         self._profile_dir = profile_dir
         self._max_source_chars = max_source_chars
+        self._runs_dir = runs_dir
+        self._profile = profile
 
     def build_drafter_messages(
         self,
@@ -63,6 +73,14 @@ class ContextBuilder:
                     f"### Exemplar ({ex.filename})\n{ex.text.strip()}"
                 )
             parts.append("## Voice exemplars\n" + "\n\n".join(exemplar_blocks))
+        if self._runs_dir is not None:
+            hooks_block = strategist_hooks_block(
+                self._runs_dir,
+                profile=self._profile,
+                format_type=format_type,
+            )
+            if hooks_block:
+                parts.append(hooks_block)
         return "\n\n".join(parts)
 
     def _dynamic_user(
