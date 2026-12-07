@@ -67,6 +67,40 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+@app.command("demo")
+def demo_cmd(
+    refresh: bool = typer.Option(
+        False,
+        "--refresh-catalog",
+        help="Rewrite examples/demo/replay.json from code defaults",
+    ),
+) -> None:
+    """Zero-key full pack pipeline against recorded fixtures ($0, no API keys)."""
+    from src.demo import refresh_catalog, run_demo
+    from src.formats import CORE_FORMATS
+
+    root = _repo_root()
+    if refresh:
+        path = refresh_catalog(root)
+        console.print(f"[dim]refreshed catalog[/dim] {path}")
+    result = run_demo(repo_root=root, formats=list(CORE_FORMATS))
+    console.print(f"[bold]{result['banner']}[/bold]")
+    surfaces = ",".join(list(result["surfaces"] or []))  # type: ignore[arg-type]
+    console.print(
+        f"status={result['status']} pack={result['pack_status']} "
+        f"surfaces={surfaces} "
+        f"budget_usd={result['budget_usd']:.2f} "
+        f"trace_usd={result['trace_usd']:.2f}"
+    )
+    if result.get("export_zip"):
+        console.print(f"export={result['export_zip']}")
+    if result["status"] != "PASSED_GATE" or result.get("pack_status") != "complete":
+        raise typer.Exit(code=1)
+    if float(result["budget_usd"]) != 0.0 or float(result["trace_usd"]) != 0.0:
+        console.print("[red]demo spent money — fixture drift[/red]")
+        raise typer.Exit(code=1)
+
+
 @app.command()
 def smoke(role: str = "curator") -> None:
     """Live one-shot completion; writes runs/<run_id>/trace.jsonl."""
@@ -870,10 +904,28 @@ def profile_init_cmd(
     word_min: int = typer.Option(80, "--word-min"),
     word_max: int = typer.Option(140, "--word-max"),
     overwrite: bool = typer.Option(False, "--overwrite"),
+    from_exemplars: Optional[Path] = typer.Option(
+        None,
+        "--from-exemplars",
+        help="Dir with 3–5 of your past posts (.md/.txt) for voice scaffolding",
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        readable=True,
+    ),
+    draft_lists: bool = typer.Option(
+        False,
+        "--draft-lists",
+        help="Optional cheap-model draft of banned/prefer (marked for human edit)",
+    ),
 ) -> None:
     """Scaffold a private profile under AGENCY_PRIVATE_DIR/profiles/<slug>."""
     load_dotenv()
     root = _repo_root()
+    client = None
+    if draft_lists:
+        cfg = load_config(profile="sample", repo_root=root)
+        client = ModelClient(cfg, run_id="onboard_draft")
     try:
         spec = ProfileSpec(
             slug=slug,
@@ -885,11 +937,22 @@ def profile_init_cmd(
             word_max=word_max,
             overwrite=overwrite,
         )
-        dest = scaffold_profile(spec, repo_root=root)
+        dest = scaffold_profile(
+            spec,
+            repo_root=root,
+            exemplars_dir=from_exemplars,
+            draft_lists=draft_lists,
+            client=client,
+        )
     except (ValueError, OSError) as exc:
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(code=1) from exc
     console.print(f"[green]Created profile {slug}[/green] at {dest}")
+    if from_exemplars is not None:
+        console.print(
+            "[dim]Exemplars installed under rules/exemplars/walking_reel/ — "
+            "edit brand.md before first real run.[/dim]"
+        )
 
 
 if __name__ == "__main__":

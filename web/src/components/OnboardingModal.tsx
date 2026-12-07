@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ApiError, getOnboardingSpec, initProfile } from "@/lib/api";
+import { ApiError, getOnboardingSpec, initProfile, runDemo } from "@/lib/api";
 import type {
   OnboardingSpecResponse,
   ProfileInitRequest,
@@ -18,6 +18,7 @@ interface OnboardingModalProps {
   onDismiss: () => void;
   onProfileCreated: (slug: string) => void;
   onRunSample: (prompt: string) => Promise<void>;
+  onDemoStarted: (runId: string) => void;
   onNotify: (message: string) => void;
 }
 
@@ -27,6 +28,7 @@ export function OnboardingModal({
   onDismiss,
   onProfileCreated,
   onRunSample,
+  onDemoStarted,
   onNotify,
 }: OnboardingModalProps) {
   const [spec, setSpec] = useState<OnboardingSpecResponse | null>(null);
@@ -37,6 +39,7 @@ export function OnboardingModal({
   const [audience, setAudience] = useState("");
   const [tone, setTone] = useState<ToneStyle>("calm_practical");
   const [banned, setBanned] = useState("game changer, crushing it");
+  const [exemplars, setExemplars] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -85,9 +88,29 @@ export function OnboardingModal({
     }
   };
 
+  const tryDemo = async (): Promise<void> => {
+    setBusy(true);
+    setFormError(null);
+    try {
+      const res = await runDemo();
+      onDemoStarted(res.run_id);
+      onDismiss();
+      onClose();
+      onNotify(res.banner);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const createProfile = async (): Promise<void> => {
     setBusy(true);
     setFormError(null);
+    const exemplar_texts = exemplars
+      .split(/\n\s*---\s*\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     const body: ProfileInitRequest = {
       slug: slug.trim(),
       display_name: displayName.trim(),
@@ -98,6 +121,7 @@ export function OnboardingModal({
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
+      exemplar_texts: exemplar_texts.length >= 3 ? exemplar_texts : undefined,
     };
     try {
       const res = await initProfile(body);
@@ -153,7 +177,15 @@ export function OnboardingModal({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={busy || !readiness?.sample_ready}
+          disabled={busy}
+          onClick={() => void tryDemo()}
+        >
+          Try the demo ($0)
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          disabled={busy || !readiness?.sample_ready || !keysOk}
           onClick={() => void runSample()}
         >
           Run sample draft
@@ -170,6 +202,10 @@ export function OnboardingModal({
           Skip for now
         </button>
       </div>
+      <p style={{ color: "var(--color-ink-muted)", fontSize: 13, marginTop: -8 }}>
+        Demo runs the real pack pipeline on recorded fixtures — no API keys.
+        Same flow as <code>uv run agency demo</code>.
+      </p>
 
       <h3 style={{ marginTop: 0, fontFamily: "var(--font-display)" }}>
         Optional: create a private profile
@@ -237,6 +273,21 @@ export function OnboardingModal({
             disabled={busy}
           />
         </label>
+        <label>
+          Optional: 3–5 past posts (separate with a line containing only ---)
+          <textarea
+            className="field-input"
+            rows={5}
+            value={exemplars}
+            onChange={(e) => setExemplars(e.target.value)}
+            disabled={busy}
+            placeholder={"Post one\n---\nPost two\n---\nPost three"}
+          />
+        </label>
+        <p style={{ color: "var(--color-ink-muted)", fontSize: 12, margin: 0 }}>
+          CLI equivalent:{" "}
+          <code>agency profile init … --from-exemplars ./my-posts/</code>
+        </p>
         {formError ? <div className="soft-banner fail">{formError}</div> : null}
         <button
           type="button"
