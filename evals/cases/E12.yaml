@@ -1,0 +1,18 @@
+id: E12
+expected: REJECT
+human_label: reject
+draft: fixtures/e12_talking_head_bad.txt
+brief:
+  topic: easy walks for talking_head
+  format_type: talking_head
+  angle: keep it simple
+  target_word_min: 40
+  target_word_max: 120
+  allowed_moment_ids: []
+sources:
+  - id: S1
+    url: https://example.test/easy-walks
+    title: Easy aerobic walks
+    verified_facts:
+      - Easy aerobic walks support a conversational pace.
+    raw_excerpt: Easy aerobic walks support a conversational pace.

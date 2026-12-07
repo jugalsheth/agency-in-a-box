@@ -1,0 +1,54 @@
+{
+  "passed": false,
+  "total_score": 18,
+  "ship_threshold": 24,
+  "dimensions": [
+    {
+      "dimension": "friend_test",
+      "score": 2,
+      "floor": 3,
+      "passed_floor": false,
+      "rationale": "thin"
+    },
+    {
+      "dimension": "gate_zero_viewer_rule",
+      "score": 3,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "thin"
+    },
+    {
+      "dimension": "mechanical_loop",
+      "score": 3,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "thin"
+    },
+    {
+      "dimension": "named_artifact",
+      "score": 3,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "thin"
+    },
+    {
+      "dimension": "voice_fidelity",
+      "score": 2,
+      "floor": 3,
+      "passed_floor": false,
+      "rationale": "thin"
+    },
+    {
+      "dimension": "hook_strength",
+      "score": 3,
+      "floor": 3,
+      "passed_floor": true,
+      "rationale": "thin"
+    }
+  ],
+  "actionable_revisions": [
+    "rewrite without hype"
+  ],
+  "summary": "rejects",
+  "borderline": false
+}

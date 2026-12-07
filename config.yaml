@@ -34,6 +34,13 @@ roles:
     reasoning_effort: medium
     temperature: 0.0
     max_tokens: 4096
+  # Premium judge: only called on --quality premium when score is borderline (23–25).
+  gate_judge_premium:
+    model: groq/openai/gpt-oss-120b
+    fallback_model: groq/openai/gpt-oss-20b
+    reasoning_effort: high
+    temperature: 0.0
+    max_tokens: 4096
   derivatives:
     model: gemini/gemini-3.5-flash-lite
     fallback_model: groq/openai/gpt-oss-20b

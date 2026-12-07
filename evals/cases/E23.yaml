@@ -1,0 +1,19 @@
+id: E23
+expected: REJECT
+human_label: reject
+source_check: invented_source
+brief:
+  topic: invented citation
+  format_type: walking_reel
+  angle: fake source
+  target_word_min: 80
+  target_word_max: 140
+  allowed_moment_ids: []
+  sources:
+    - id: S99
+      url: https://example.test/invented
+      title: Invented
+      verified_facts:
+        - Made-up fact
+      raw_excerpt: Made-up fact
+      content_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

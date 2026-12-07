@@ -105,6 +105,7 @@ class JudgeVerdict(BaseModel):
     dimensions: list[JudgeDimensionScore]
     actionable_revisions: list[str]
     summary: str
+    borderline: bool = False
 
 
 class GateSummary(BaseModel):

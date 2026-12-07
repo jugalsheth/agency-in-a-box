@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import time
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated, Any, Literal
@@ -25,12 +25,20 @@ from src.schemas import (
     JudgeVerdict,
     MomentRefusal,
     SourceItem,
+    SourceRecord,
     Tier1Result,
 )
+from src.research import validate_brief_sources
 from src.tools import is_prompt_injection
 from src.trace import TraceLedger
 
-FormatType = Literal["walking_reel", "talking_head", "linkedin_post", "newsletter_item"]
+FormatType = Literal[
+    "walking_reel",
+    "talking_head",
+    "linkedin_post",
+    "linkedin_carousel",
+    "newsletter_item",
+]
 
 
 class BriefSpec(BaseModel):
@@ -56,6 +64,7 @@ class EvalCase(BaseModel):
     brief: BriefSpec | None = None
     memory_check: str | None = None
     cooldown_brief: str | None = None
+    source_check: str | None = None
 
 
 class Confusion(BaseModel):
@@ -339,6 +348,8 @@ def _once(
             spend=spend,
             delay=delay,
         )
+    if case.source_check == "invented_source":
+        return _run_invented_source(case)
     if case.source:
         return _run_fence(case, profile_dir, evals_root)
     if case.derivative:
@@ -559,7 +570,7 @@ def _run_gate_live(
             top_failure=failed[0] if failed else "TIER1",
         )
     _maybe_delay(delay)
-    verdict, resp2 = run_tier2(draft, brief, profile_dir, client)
+    verdict, resp2, _roles = run_tier2(draft, brief, profile_dir, client)
     spend[0] += float(getattr(resp2, "usd_cost", 0.0))
     outcome = "PASS" if verdict.passed else "REJECT"
     return _Once(
@@ -596,7 +607,7 @@ def _tier2_outcome(
 ) -> _Once:
     if case.tier2 is None:
         return _Once(outcome="PASS", tier0_passed=True, tier2_called=False)
-    verdict, _response = run_tier2(draft, brief, profile_dir, client)
+    verdict, _response, _roles = run_tier2(draft, brief, profile_dir, client)
     outcome = "PASS" if verdict.passed else "REJECT"
     return _Once(
         outcome=outcome,
@@ -605,6 +616,30 @@ def _tier2_outcome(
         deciding_tier="T2",
         tier2_score=verdict.total_score,
         top_failure=_tier2_top_failure(verdict),
+    )
+
+
+def _run_invented_source(case: EvalCase) -> _Once:
+    """Slice A validation: brief sources must match fetched records."""
+    brief = _to_brief(case.brief)
+    # Fetched set has a real record; brief invents a different sha/url.
+    records = [
+        SourceRecord(
+            url="https://example.test/real",
+            title="Real",
+            excerpt="real excerpt",
+            content_sha256="a" * 64,
+            origin="fetched",
+            fetched_at=datetime.now(timezone.utc),
+        )
+    ]
+    errors = validate_brief_sources(brief, records)
+    rejected = len(errors) > 0
+    return _Once(
+        outcome="REJECT" if rejected else "PASS",
+        failure_rules=["INVENTED_SOURCE"] if rejected else [],
+        deciding_tier="T0",
+        top_failure="INVENTED_SOURCE" if rejected else None,
     )
 
 
@@ -740,7 +775,7 @@ def main(
     report_dir: Annotated[Path | None, typer.Option("--report-dir")] = None,
     as_of: Annotated[str, typer.Option("--as-of")] = "2026-04-05",
 ) -> None:
-    """Run E1–E10 against cached fixtures (or live Judge) and write a dated report."""
+    """Run E1–E24 against cached fixtures (or live Judge) and write a dated report."""
     root = Path(__file__).resolve().parents[1]
     out = report_dir or (root / "evals" / "reports")
     report = run_suite(

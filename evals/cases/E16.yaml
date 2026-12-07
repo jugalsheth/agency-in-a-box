@@ -1,0 +1,18 @@
+id: E16
+expected: REJECT
+human_label: reject
+draft: fixtures/e16_carousel_bad.txt
+brief:
+  topic: easy walks for linkedin_carousel
+  format_type: linkedin_carousel
+  angle: keep it simple
+  target_word_min: 20
+  target_word_max: 80
+  allowed_moment_ids: []
+sources:
+  - id: S1
+    url: https://example.test/easy-walks
+    title: Easy aerobic walks
+    verified_facts:
+      - Easy aerobic walks support a conversational pace.
+    raw_excerpt: Easy aerobic walks support a conversational pace.
