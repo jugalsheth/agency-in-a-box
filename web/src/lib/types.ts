@@ -363,10 +363,24 @@ export interface ProfileInitRequest {
   word_max?: number;
   banned_phrases?: string[];
   overwrite?: boolean;
+  exemplar_texts?: string[];
+  draft_lists?: boolean;
 }
 
 export interface ProfileInitResponse {
   slug: string;
   path: string;
   profiles: string[];
+}
+
+export interface DemoResponse {
+  banner: string;
+  run_id: string;
+  status: string;
+  budget_usd: number;
+  trace_usd: number;
+  pack_id: string | null;
+  pack_status: string | null;
+  surfaces: string[];
+  export_zip: string | null;
 }

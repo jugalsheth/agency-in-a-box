@@ -19,6 +19,7 @@ from api.schemas import (
     ConfigResponse,
     CreateRunRequest,
     CreateRunResponse,
+    DemoResponse,
     HealthResponse,
     MemoryResponse,
     MomentOut,
@@ -164,6 +165,33 @@ def health() -> HealthResponse:
     return HealthResponse(ok=True)
 
 
+@app.post("/demo", response_model=DemoResponse)
+def run_demo_endpoint(
+    repo_root: Path = Depends(get_repo_root),
+    runs_dir: Path = Depends(get_runs_dir),
+) -> DemoResponse:
+    """Zero-key demo: real loop + pack against recorded fixtures ($0)."""
+    from src.demo import run_demo
+    from src.formats import CORE_FORMATS
+
+    result = run_demo(
+        repo_root=repo_root,
+        runs_dir=runs_dir,
+        formats=list(CORE_FORMATS),
+    )
+    return DemoResponse(
+        banner=str(result["banner"]),
+        run_id=str(result["run_id"]),
+        status=str(result["status"]),
+        budget_usd=float(result["budget_usd"]),
+        trace_usd=float(result["trace_usd"]),
+        pack_id=str(result["pack_id"]) if result.get("pack_id") else None,
+        pack_status=str(result["pack_status"]) if result.get("pack_status") else None,
+        surfaces=list(result["surfaces"] or []),  # type: ignore[arg-type]
+        export_zip=str(result["export_zip"]) if result.get("export_zip") else None,
+    )
+
+
 @app.get("/onboarding/spec", response_model=OnboardingSpecResponse)
 def onboarding_spec(
     repo_root: Path = Depends(get_repo_root),
@@ -178,9 +206,26 @@ def profiles_init(
     repo_root: Path = Depends(get_repo_root),
 ) -> ProfileInitResponse:
     load_dotenv()
+    data = body.model_dump()
+    exemplar_texts = list(data.pop("exemplar_texts", []) or [])
+    draft_lists = bool(data.pop("draft_lists", False))
+    client = None
+    if draft_lists and exemplar_texts:
+        try:
+            cfg = load_config(profile="sample", repo_root=repo_root)
+            client = ModelClient(cfg, run_id="onboard_draft")
+        except Exception:
+            client = None
     try:
-        spec = ProfileSpec.model_validate(body.model_dump())
-        dest = scaffold_profile(spec, repo_root=repo_root, environ=os.environ)
+        spec = ProfileSpec.model_validate(data)
+        dest = scaffold_profile(
+            spec,
+            repo_root=repo_root,
+            environ=os.environ,
+            exemplar_texts=exemplar_texts or None,
+            draft_lists=draft_lists,
+            client=client,
+        )
     except (ValueError, OSError) as exc:
         raise _bad_request(exc) from exc
     return ProfileInitResponse(

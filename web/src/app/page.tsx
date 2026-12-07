@@ -548,6 +548,12 @@ export default function Home() {
             quality: "standard",
           });
         }}
+        onDemoStarted={(runId) => {
+          updatePrefs({ profile: "sample", activeTab: "studio" });
+          setSelectedRunId(runId);
+          setComposing(false);
+          setReloadTick((n) => n + 1);
+        }}
         onNotify={notify}
       />
       <RemovePieceConfirm

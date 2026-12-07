@@ -254,12 +254,146 @@ def _assert_required(dest: Path) -> None:
         raise ValueError(f"scaffold incomplete; missing: {', '.join(missing)}")
 
 
+def _read_exemplar_files(exemplars_dir: Path) -> list[tuple[str, str]]:
+    """Load 3–5 local text/markdown posts from a directory (non-recursive)."""
+    if not exemplars_dir.is_dir():
+        raise ValueError(f"exemplars dir not found: {exemplars_dir}")
+    files = sorted(
+        p
+        for p in exemplars_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in {".md", ".txt", ".markdown"}
+    )
+    if not 3 <= len(files) <= 5:
+        raise ValueError(
+            f"--from-exemplars expects 3–5 .md/.txt files; found {len(files)} in "
+            f"{exemplars_dir}"
+        )
+    out: list[tuple[str, str]] = []
+    for path in files:
+        text = path.read_text(encoding="utf-8").strip()
+        if not text:
+            raise ValueError(f"exemplar file is empty: {path.name}")
+        out.append((path.stem, text))
+    return out
+
+
+def _voice_notes_from_exemplars(posts: list[tuple[str, str]]) -> list[str]:
+    notes: list[str] = []
+    for _name, text in posts:
+        first = text.splitlines()[0].strip()
+        if first:
+            notes.append(first[:160])
+    return notes
+
+
+def _deterministic_banned_prefer(posts: list[tuple[str, str]]) -> tuple[list[str], list[str]]:
+    joined = "\n".join(t for _, t in posts).lower()
+    candidates = [
+        "game changer",
+        "crushing it",
+        "unlock your potential",
+        "hustle harder",
+        "10x",
+        "synergy",
+    ]
+    banned = [p for p in candidates if p not in joined][:3] or list(candidates[:3])
+    prefer = [
+        "Plain verbs and concrete actions",
+        "Specific scenes from your own posts",
+        "One clear takeaway per piece",
+    ]
+    return banned, prefer
+
+
+def optional_lists_draft(
+    posts: list[tuple[str, str]],
+    *,
+    client: object | None,
+) -> str | None:
+    """ONE optional cheap-model call; returns draft text for human edit, or None."""
+    if client is None:
+        return None
+    complete = getattr(client, "complete", None)
+    if complete is None:
+        return None
+    snippets = "\n---\n".join(text[:800] for _, text in posts)
+    try:
+        response = complete(
+            "curator",
+            [
+                {
+                    "role": "system",
+                    "content": (
+                        "Draft two short lists for a creator brand file: banned hype "
+                        "phrases and prefer guidelines. Return plain text as:\n"
+                        "BANNED:\n- item\nPREFER:\n- item\n"
+                        "This is a DRAFT for human edit — not final rules."
+                    ),
+                },
+                {"role": "user", "content": snippets},
+            ],
+            response_format=None,
+            tools=None,
+            step="onboard_draft_lists",
+        )
+    except Exception:
+        return None
+    content = str(getattr(response, "content", "") or "").strip()
+    return content or None
+
+
+def _write_brand_with_exemplars(
+    spec: ProfileSpec,
+    *,
+    voice_notes: list[str],
+    banned: list[str],
+    prefer: list[str],
+    llm_draft: str | None = None,
+) -> str:
+    voice = TONE_PRESETS[spec.tone_style]
+    lines = [
+        f"# Brand — {spec.display_name}",
+        "",
+        f"Persona: {spec.persona_summary}",
+        f"Audience: {spec.audience}",
+        "",
+        f"Voice: {voice}",
+        "",
+        "## Voice notes (from your exemplars)",
+    ]
+    for note in voice_notes:
+        lines.append(f"- {note}")
+    lines.extend(["", "## Banned phrases"])
+    for phrase in banned:
+        lines.append(f'- "{phrase}"')
+    lines.extend(["", "## Prefer"])
+    for item in prefer:
+        lines.append(f"- {item}")
+    if llm_draft:
+        lines.extend(
+            [
+                "",
+                "## DRAFT — LLM suggestions (edit or delete before shipping)",
+                "",
+                llm_draft.strip(),
+                "",
+            ]
+        )
+    else:
+        lines.append("")
+    return "\n".join(lines)
+
+
 def scaffold_profile(
     spec: ProfileSpec,
     *,
     base_dir: Path | None = None,
     repo_root: Path,
     environ: Mapping[str, str] | None = None,
+    exemplars_dir: Path | None = None,
+    exemplar_texts: list[str] | None = None,
+    draft_lists: bool = False,
+    client: object | None = None,
 ) -> Path:
     """Copy sample-creator, then rewrite brand/gatekeeper/format/state from spec."""
     private = (
@@ -287,13 +421,59 @@ def scaffold_profile(
     if dest.exists() and not spec.overwrite:
         raise ValueError(f"profile already exists: {dest}")
 
+    posts: list[tuple[str, str]] = []
+    if exemplars_dir is not None:
+        posts = _read_exemplar_files(exemplars_dir)
+    elif exemplar_texts:
+        cleaned = [t.strip() for t in exemplar_texts if t.strip()]
+        if not 3 <= len(cleaned) <= 5:
+            raise ValueError("exemplar_texts must contain 3–5 non-empty posts")
+        posts = [(f"paste-{i + 1}", t) for i, t in enumerate(cleaned)]
+
     template = _sample_template_dir(repo_root)
     if dest.exists():
         shutil.rmtree(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(template, dest)
 
-    (dest / "rules" / "brand.md").write_text(_write_brand(spec), encoding="utf-8")
+    banned = list(spec.banned_phrases) or [
+        "game changer",
+        "crushing it",
+        "unlock your potential",
+    ]
+    prefer = [
+        "Plain verbs and concrete actions",
+        "Named local places only when banked in `state/moments.json`",
+        "One clear takeaway per script",
+    ]
+    if posts:
+        voice_notes = _voice_notes_from_exemplars(posts)
+        det_banned, det_prefer = _deterministic_banned_prefer(posts)
+        if not spec.banned_phrases:
+            banned = det_banned
+        prefer = det_prefer
+        llm_block = (
+            optional_lists_draft(posts, client=client) if draft_lists else None
+        )
+        brand = _write_brand_with_exemplars(
+            spec,
+            voice_notes=voice_notes,
+            banned=banned,
+            prefer=prefer,
+            llm_draft=llm_block,
+        )
+        (dest / "rules" / "brand.md").write_text(brand, encoding="utf-8")
+        # Install exemplars under walking_reel (primary format) as the user's texts.
+        ex_dir = dest / "rules" / "exemplars" / "walking_reel"
+        ex_dir.mkdir(parents=True, exist_ok=True)
+        for old in ex_dir.glob("*.md"):
+            old.unlink()
+        for i, (name, text) in enumerate(posts, start=1):
+            safe = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-")[:40] or f"post-{i}"
+            (ex_dir / f"{i:02d}-{safe}.md").write_text(text + "\n", encoding="utf-8")
+    else:
+        (dest / "rules" / "brand.md").write_text(_write_brand(spec), encoding="utf-8")
+
     (dest / "rules" / "gatekeeper.md").write_text(
         _write_gatekeeper(spec), encoding="utf-8"
     )
@@ -323,7 +503,7 @@ def scaffold_profile(
         "word_min": spec.word_min,
         "word_max": spec.word_max,
         "judge_threshold": spec.judge_threshold,
-        "banned_phrases": list(spec.banned_phrases),
+        "banned_phrases": list(banned),
         "formats_enabled": list(CORE_FORMATS),
     }
     (dest / "profile.yaml").write_text(
@@ -397,7 +577,10 @@ def build_onboarding_spec(
         "run_sample",
         "ready",
     ]
-    if not gemini and not groq_or_or:
+    if sample_ready and not gemini and not groq_or_or:
+        # Zero-key path: demo works without keys; keys needed for live sample.
+        suggested = "run_sample"
+    elif not gemini and not groq_or_or:
         suggested = "set_api_keys"
     elif sample_ready:
         # First win: sample draft does not need a private profile.

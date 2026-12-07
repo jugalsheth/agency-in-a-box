@@ -1,6 +1,6 @@
 [project]
 name = "agency-in-a-box"
-version = "0.1.0"
+version = "0.2.0"
 description = "Provider-agnostic, eval-tested, human-gated personal AI content agency harness"
 readme = "README.md"
 authors = [

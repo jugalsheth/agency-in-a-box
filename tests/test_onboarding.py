@@ -264,3 +264,62 @@ def test_cli_profile_init(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     dest = env.private / "profiles" / "cli-brand"
     assert (dest / "profile.yaml").is_file()
     assert "cli-brand" in result.stdout
+
+
+def test_scaffold_from_exemplars_dir(env: Env, tmp_path: Path) -> None:
+    from src.profile_init import scaffold_profile
+
+    posts = tmp_path / "posts"
+    posts.mkdir()
+    for i, body in enumerate(
+        [
+            "Start at the steps. Walk one quiet block.",
+            "Keep a pace where talking feels easy.",
+            "Name the loop. Repeat it tomorrow.",
+        ],
+        start=1,
+    ):
+        (posts / f"post-{i}.md").write_text(body + "\n", encoding="utf-8")
+
+    dest = scaffold_profile(
+        _spec(slug="voice-brand", banned_phrases=[]),
+        base_dir=env.private,
+        repo_root=env.root,
+        exemplars_dir=posts,
+    )
+    brand = (dest / "rules" / "brand.md").read_text(encoding="utf-8")
+    assert "Voice notes" in brand
+    assert "Start at the steps" in brand
+    exemplars = list((dest / "rules" / "exemplars" / "walking_reel").glob("*.md"))
+    assert len(exemplars) == 3
+
+
+def test_cli_profile_init_from_exemplars(env: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from src.cli import app as cli_app
+
+    posts = tmp_path / "posts"
+    posts.mkdir()
+    for i in range(1, 4):
+        (posts / f"p{i}.txt").write_text(f"Exemplar post number {i} about walking.\n")
+
+    monkeypatch.setattr("src.cli._repo_root", lambda: env.root)
+    result = CliRunner().invoke(
+        cli_app,
+        [
+            "profile",
+            "init",
+            "--slug",
+            "ex-brand",
+            "--display-name",
+            "Ex Brand",
+            "--persona",
+            "A short persona",
+            "--audience",
+            "Walkers",
+            "--from-exemplars",
+            str(posts),
+        ],
+    )
+    assert result.exit_code == 0, result.stdout + result.stderr
+    dest = env.private / "profiles" / "ex-brand"
+    assert (dest / "rules" / "exemplars" / "walking_reel" / "01-p1.md").is_file()

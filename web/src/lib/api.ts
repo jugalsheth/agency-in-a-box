@@ -2,6 +2,7 @@ import type {
   ConfigResponse,
   CreateRunRequest,
   CreateRunResponse,
+  DemoResponse,
   HealthResponse,
   HumanFeedback,
   MemoryResponse,
@@ -161,4 +162,8 @@ export function initProfile(
     method: "POST",
     body: JSON.stringify(body),
   });
+}
+
+export function runDemo(): Promise<DemoResponse> {
+  return request<DemoResponse>("/demo", { method: "POST" });
 }

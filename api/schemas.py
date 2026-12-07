@@ -163,9 +163,26 @@ class ProfileInitRequest(BaseModel):
     banned_phrases: list[str] = Field(default_factory=list)
     starter_moments: list[StarterMoment] = Field(default_factory=list)
     overwrite: bool = False
+    exemplar_texts: list[str] = Field(
+        default_factory=list,
+        description="3–5 past posts (same as CLI --from-exemplars)",
+    )
+    draft_lists: bool = False
 
 
 class ProfileInitResponse(BaseModel):
     slug: str
     path: str
     profiles: list[str]
+
+
+class DemoResponse(BaseModel):
+    banner: str
+    run_id: str
+    status: str
+    budget_usd: float
+    trace_usd: float
+    pack_id: str | None = None
+    pack_status: str | None = None
+    surfaces: list[str] = Field(default_factory=list)
+    export_zip: str | None = None
