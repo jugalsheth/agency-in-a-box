@@ -1,11 +1,32 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Protocol
 
 from src.llm import ModelResponse
 from src.schemas import ContentBrief, JudgeVerdict, Tier1Result
+
+BORDERLINE_LOW = 23
+BORDERLINE_HIGH = 25
+_ANCHOR_CAP = 1800
+
+_ANCHORED_EXAMPLES = """
+Few-shot anchors (labelled fixtures; score consistently):
+friend_test PASS (4): "sounds like a neighbor, not a brochure — concrete and warm."
+friend_test FAIL (2): "corporate wellness speak; no human texture."
+gate_zero_viewer_rule PASS (4): "open names who it's for and the payoff without a slogan."
+gate_zero_viewer_rule FAIL (2): "starts mid-air with no audience or takeaway."
+mechanical_loop PASS (4): "named steps you can do tonight without gear."
+mechanical_loop FAIL (1): "vague 'be consistent' with no loop."
+named_artifact PASS (4): "gives the practice a sticky name (The Full-Sentence Loop)."
+named_artifact FAIL (2): "no named thing to remember."
+voice_fidelity PASS (4): "matches brand calm/practical neighbor voice."
+voice_fidelity FAIL (2): "hype cadence and banned swagger."
+hook_strength PASS (4): "first line creates a sharp tension or shift."
+hook_strength FAIL (2): "soft throat-clearing with no pull."
+""".strip()
 
 
 class SupportsComplete(Protocol):
@@ -18,6 +39,23 @@ class SupportsComplete(Protocol):
         tools: list | None = None,
         step: str = "complete",
     ) -> ModelResponse: ...
+
+
+def claim_hash(draft: str, brief: ContentBrief) -> str:
+    """Stable hash for Tier-1 cache across rounds/surfaces."""
+    payload = "|".join(
+        [
+            draft.strip(),
+            brief.format_type,
+            ",".join(brief.source_hashes),
+            ",".join(sorted(brief.allowed_moment_ids)),
+        ]
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def is_borderline_score(total_score: int) -> bool:
+    return BORDERLINE_LOW <= total_score <= BORDERLINE_HIGH
 
 
 def _load_moments(profile_dir: Path) -> str:
@@ -34,12 +72,24 @@ def _brand_and_gatekeeper(profile_dir: Path) -> str:
     return f"## Brand\n{brand}\n\n## Gatekeeper\n{gatekeeper}"
 
 
+def _anchors_block() -> str:
+    text = _ANCHORED_EXAMPLES
+    if len(text) > _ANCHOR_CAP:
+        return text[: _ANCHOR_CAP - 1].rstrip() + "…"
+    return text
+
+
 def run_tier1(
     draft: str,
     brief: ContentBrief,
     profile_dir: Path,
     client: SupportsComplete,
-) -> tuple[Tier1Result, ModelResponse]:
+    *,
+    cache: dict[str, Tier1Result] | None = None,
+) -> tuple[Tier1Result, ModelResponse | None]:
+    key = claim_hash(draft, brief)
+    if cache is not None and key in cache:
+        return cache[key], None
     moments = _load_moments(profile_dir)
     system = (
         "You are Tier 1 grounding checker. Return Tier1Result JSON only. "
@@ -68,7 +118,32 @@ def run_tier1(
     all_ok = bool(result.checks) and all(c.passed for c in result.checks)
     if result.passed != all_ok:
         result = Tier1Result(passed=all_ok, checks=result.checks)
+    if cache is not None:
+        cache[key] = result
     return result, resp
+
+
+def _normalize_verdict(verdict: JudgeVerdict) -> JudgeVerdict:
+    floors_ok = (
+        all(d.passed_floor for d in verdict.dimensions) if verdict.dimensions else False
+    )
+    should_pass = verdict.total_score >= verdict.ship_threshold and floors_ok
+    borderline = is_borderline_score(verdict.total_score)
+    if (
+        verdict.passed == should_pass
+        and getattr(verdict, "borderline", False) == borderline
+    ):
+        # Keep object if borderline field absent on older fixtures — set via copy.
+        pass
+    return JudgeVerdict(
+        passed=should_pass,
+        total_score=verdict.total_score,
+        ship_threshold=verdict.ship_threshold,
+        dimensions=verdict.dimensions,
+        actionable_revisions=verdict.actionable_revisions,
+        summary=verdict.summary,
+        borderline=borderline,
+    )
 
 
 def run_tier2(
@@ -76,7 +151,11 @@ def run_tier2(
     brief: ContentBrief,
     profile_dir: Path,
     client: SupportsComplete,
-) -> tuple[JudgeVerdict, ModelResponse]:
+    *,
+    quality: str = "standard",
+    role: str = "gate_judge",
+) -> tuple[JudgeVerdict, ModelResponse, list[str]]:
+    """Return verdict, last response, and roles actually called."""
     rules = _brand_and_gatekeeper(profile_dir)
     system = (
         "You are the cross-family Judge. Score the draft on a /30 rubric. "
@@ -98,6 +177,7 @@ def run_tier2(
         "who this is for and what concrete takeaway/payoff they get. "
         "Do not require literal phrases like \"this video is for...\"; "
         "natural, implied audience + payoff in the open is enough for 4/5+.\n\n"
+        f"{_anchors_block()}\n\n"
         f"{rules}"
     )
     user = (
@@ -110,8 +190,9 @@ def run_tier2(
         "Remember the rubric dimensions: friend_test, gate_zero_viewer_rule, "
         "mechanical_loop, named_artifact, voice_fidelity, hook_strength."
     )
+    called: list[str] = []
     resp = client.complete(
-        "gate_judge",
+        role,
         [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
@@ -119,18 +200,35 @@ def run_tier2(
         response_format=JudgeVerdict,
         step="gate_tier2",
     )
+    called.append(role)
     if not isinstance(resp.parsed, JudgeVerdict):
-        raise ValueError("gate_judge did not return JudgeVerdict")
-    verdict = resp.parsed
-    floors_ok = all(d.passed_floor for d in verdict.dimensions) if verdict.dimensions else False
-    should_pass = verdict.total_score >= verdict.ship_threshold and floors_ok
-    if verdict.passed != should_pass:
-        verdict = JudgeVerdict(
-            passed=should_pass,
-            total_score=verdict.total_score,
-            ship_threshold=verdict.ship_threshold,
-            dimensions=verdict.dimensions,
-            actionable_revisions=verdict.actionable_revisions,
-            summary=verdict.summary,
+        raise ValueError(f"{role} did not return JudgeVerdict")
+    verdict = _normalize_verdict(resp.parsed)
+
+    # Premium escalation: borderline band gets one premium-judge call.
+    if (
+        quality == "premium"
+        and verdict.borderline
+        and role == "gate_judge"
+    ):
+        premium_resp = client.complete(
+            "gate_judge_premium",
+            [
+                {"role": "system", "content": system},
+                {
+                    "role": "user",
+                    "content": user
+                    + "\n\nThis draft scored in the borderline band (23–25). "
+                    "Re-score carefully; your verdict is final.",
+                },
+            ],
+            response_format=JudgeVerdict,
+            step="gate_tier2_premium",
         )
-    return verdict, resp
+        called.append("gate_judge_premium")
+        if not isinstance(premium_resp.parsed, JudgeVerdict):
+            raise ValueError("gate_judge_premium did not return JudgeVerdict")
+        verdict = _normalize_verdict(premium_resp.parsed)
+        return verdict, premium_resp, called
+
+    return verdict, resp, called

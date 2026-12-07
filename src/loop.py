@@ -27,6 +27,7 @@ from src.schemas import (
     RunStatus,
     SourceItem,
     SourceRecord,
+    Tier1Result,
 )
 from src.trace import TraceLedger, TraceRecord
 
@@ -127,6 +128,7 @@ class AgencyLoop:
         self._build_pack = False
         self._pack_formats: list[str] | None = None
         self._quality = "standard"
+        self._tier1_cache: dict[str, Tier1Result] = {}
 
     def start(
         self,
@@ -149,6 +151,7 @@ class AgencyLoop:
         self._build_pack = build_pack
         self._pack_formats = list(formats) if formats else None
         self._quality = quality
+        self._tier1_cache = {}
         state = RunState(
             run_id=rid,
             profile=self._config.profile,
@@ -415,16 +418,25 @@ class AgencyLoop:
             if blocked:
                 return blocked
             tier1, resp1 = run_tier1(
-                draft, state.brief, self._config.profile_dir, self._client
+                draft,
+                state.brief,
+                self._config.profile_dir,
+                self._client,
+                cache=self._tier1_cache,
             )
-            self._apply_usage(state, resp1)
+            if resp1 is not None:
+                self._apply_usage(state, resp1)
 
             if tier1.passed:
                 blocked = self._budget_block(state)
                 if blocked:
                     return blocked
-                tier2, resp2 = run_tier2(
-                    draft, state.brief, self._config.profile_dir, self._client
+                tier2, resp2, _roles = run_tier2(
+                    draft,
+                    state.brief,
+                    self._config.profile_dir,
+                    self._client,
+                    quality=self._quality,
                 )
                 self._apply_usage(state, resp2)
                 passed = tier2.passed

@@ -204,9 +204,11 @@ def test_tier2_ship_threshold_and_floors(tmp_path: Path) -> None:
         summary="ships",
     )
     client = RecordingClient(ship)
-    ok, _ = run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client)  # type: ignore[arg-type]
+    ok, _, roles = run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client)  # type: ignore[arg-type]
     assert ok.passed is True
     assert ok.total_score == 24
+    assert ok.borderline is True
+    assert roles == ["gate_judge"]
 
     fail = JudgeVerdict(
         passed=False,
@@ -217,9 +219,10 @@ def test_tier2_ship_threshold_and_floors(tmp_path: Path) -> None:
         summary="below threshold",
     )
     client2 = RecordingClient(fail)
-    bad, _ = run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client2)  # type: ignore[arg-type]
+    bad, _, _ = run_tier2(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client2)  # type: ignore[arg-type]
     assert bad.passed is False
     assert bad.total_score == 23
+    assert bad.borderline is True
 
 
 def test_tier2_uses_gate_judge_role(tmp_path: Path) -> None:
@@ -263,3 +266,101 @@ def test_tier2_system_prompt_includes_scoring_anchors(tmp_path: Path) -> None:
     assert "ship_threshold is 24" in system or "ship_threshold=24" in system
     assert "floor" in system.lower()
     assert "JudgeVerdict" in system
+    assert "Few-shot anchors" in system or "friend_test PASS" in system
+
+
+def test_tier1_cache_skips_second_call(tmp_path: Path) -> None:
+    client = RecordingClient(_passing_tier1())
+    cache: dict[str, Tier1Result] = {}
+    a, resp_a = run_tier1(
+        GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client, cache=cache  # type: ignore[arg-type]
+    )
+    b, resp_b = run_tier1(
+        GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client, cache=cache  # type: ignore[arg-type]
+    )
+    assert a.passed and b.passed
+    assert resp_a is not None
+    assert resp_b is None
+    assert len(client.calls) == 1
+
+
+def test_premium_escalation_only_on_borderline(tmp_path: Path) -> None:
+    borderline = JudgeVerdict(
+        passed=True,
+        total_score=24,
+        ship_threshold=24,
+        dimensions=_dims(score=4),
+        actionable_revisions=[],
+        summary="borderline",
+    )
+    premium = JudgeVerdict(
+        passed=True,
+        total_score=27,
+        ship_threshold=24,
+        dimensions=_dims(score=5),
+        actionable_revisions=[],
+        summary="premium ships",
+    )
+
+    class DualClient:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        def complete(
+            self,
+            role: str,
+            messages: list[dict[str, Any]],
+            *,
+            response_format: type | None = None,
+            tools: list | None = None,
+            step: str = "complete",
+        ) -> ModelResponse:
+            self.calls.append(role)
+            parsed = borderline if role == "gate_judge" else premium
+            return _response(parsed, role=role)
+
+    dual = DualClient()
+    verdict, _, roles = run_tier2(
+        GOOD_DRAFT,
+        _brief(),
+        SAMPLE_PROFILE,
+        dual,  # type: ignore[arg-type]
+        quality="premium",
+    )
+    assert roles == ["gate_judge", "gate_judge_premium"]
+    assert dual.calls == ["gate_judge", "gate_judge_premium"]
+    assert verdict.total_score == 27
+    assert verdict.borderline is False
+
+    standard = DualClient()
+    v2, _, roles2 = run_tier2(
+        GOOD_DRAFT,
+        _brief(),
+        SAMPLE_PROFILE,
+        standard,  # type: ignore[arg-type]
+        quality="standard",
+    )
+    assert roles2 == ["gate_judge"]
+    assert "gate_judge_premium" not in standard.calls
+    assert v2.total_score == 24
+
+
+def test_premium_never_called_when_score_outside_borderline(tmp_path: Path) -> None:
+    strong = JudgeVerdict(
+        passed=True,
+        total_score=27,
+        ship_threshold=24,
+        dimensions=_dims(score=5),
+        actionable_revisions=[],
+        summary="strong",
+    )
+    client = RecordingClient(strong)
+    _, _, roles = run_tier2(
+        GOOD_DRAFT,
+        _brief(),
+        SAMPLE_PROFILE,
+        client,  # type: ignore[arg-type]
+        quality="premium",
+    )
+    assert roles == ["gate_judge"]
+    assert all(c["role"] == "gate_judge" for c in client.calls)

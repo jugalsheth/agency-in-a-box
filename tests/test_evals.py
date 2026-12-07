@@ -117,10 +117,10 @@ def test_repeats_record_pass_n_consistency(tmp_path: Path) -> None:
         as_of=AS_OF,
         report_date=REPORT_DATE,
     )
-    assert len(report.cases) == 10
+    assert len(report.cases) == 24
     for case in report.cases:
-        assert case.consistent is True
-        assert case.matched is True
+        assert case.consistent is True, case.case_id
+        assert case.matched is True, (case.case_id, case.expected, case.outcomes)
         assert len(case.outcomes) == 3
         assert set(case.outcomes) == {case.expected}
 
@@ -133,7 +133,7 @@ def test_report_includes_judge_tpr_tnr(suite_once: tuple[object, Path]) -> None:
     assert "defect-detection" in text.lower()
     assert report.tpr == 1.0  # type: ignore[attr-defined]
     assert report.tnr == 1.0  # type: ignore[attr-defined]
-    # Offline fixtures: only E1–E3 reach Tier 2 (all human_pass) → TPR N/A, TNR 1.0
+    # Offline fixtures: Tier-2 TPR N/A when no human_reject reaches T2; TNR 1.0
     assert report.tier2_tpr is None  # type: ignore[attr-defined]
     assert report.tier2_tnr == 1.0  # type: ignore[attr-defined]
     assert "Tier-2 TPR=N/A" in text

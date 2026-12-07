@@ -1,0 +1,20 @@
+id: E15
+expected: PASS
+human_label: pass
+draft: fixtures/e15_carousel_good.txt
+tier1: fixtures/cached/tier1_pass.json
+tier2: fixtures/cached/tier2_pass.json
+brief:
+  topic: easy walks for linkedin_carousel
+  format_type: linkedin_carousel
+  angle: keep it simple
+  target_word_min: 40
+  target_word_max: 200
+  allowed_moment_ids: []
+sources:
+  - id: S1
+    url: https://example.test/easy-walks
+    title: Easy aerobic walks
+    verified_facts:
+      - Easy aerobic walks support a conversational pace.
+    raw_excerpt: Easy aerobic walks support a conversational pace.
