@@ -234,8 +234,15 @@ def _execute_run(
         load_dotenv()
         ledger = TraceLedger(runs_dir / run_id / "trace.jsonl")
         client = ModelClient(cfg, run_id=run_id, ledger=ledger)
-        loop = AgencyLoop(cfg, client, runs_dir)
-        loop.start(body.prompt, run_id=run_id, as_of=body.as_of, force=body.force)
+        loop = AgencyLoop(cfg, client, runs_dir, ledger=ledger)
+        loop.start(
+            body.prompt,
+            run_id=run_id,
+            as_of=body.as_of,
+            force=body.force,
+            urls=list(body.urls),
+            text_blobs=list(body.text_sources),
+        )
     except Exception as exc:  # noqa: BLE001 - background boundary must persist failure
         try:
             _persist_failure(runs_dir, run_id, body.profile, body.prompt, exc)

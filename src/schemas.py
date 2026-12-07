@@ -15,6 +15,18 @@ class ToolResult(BaseModel):
     latency_ms: int = 0
 
 
+class SourceRecord(BaseModel):
+    """A source produced by the research layer (fetched or user-supplied)."""
+
+    url: str
+    title: str
+    fetched_at: datetime
+    content_sha256: str
+    excerpt: str
+    injection_flagged: bool = False
+    origin: Literal["fetched", "user_supplied"] = "fetched"
+
+
 class SourceItem(BaseModel):
     id: str = Field(description="Short citation ID, e.g. S1, S2")
     url: str
@@ -22,6 +34,9 @@ class SourceItem(BaseModel):
     verified_facts: list[str]
     raw_excerpt: str
     injection_flagged: bool = False
+    fetched_at: datetime | None = None
+    content_sha256: str = ""
+    origin: Literal["fetched", "user_supplied"] = "fetched"
 
 
 class ContentBrief(BaseModel):
@@ -32,6 +47,7 @@ class ContentBrief(BaseModel):
     target_word_max: int
     sources: list[SourceItem]
     allowed_moment_ids: list[str] = Field(default_factory=list)
+    source_hashes: list[str] = Field(default_factory=list)
 
 
 # --- 3-Tier Gate Contracts ---

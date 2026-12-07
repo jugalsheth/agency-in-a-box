@@ -23,6 +23,7 @@ from src.schemas import (
     RuleProposal,
     RunState,
     SourceItem,
+    SourceRecord,
     StoredProposal,
     TagCount,
     TelemetrySummary,
@@ -56,6 +57,9 @@ def test_source_item_requires_core_fields() -> None:
         raw_excerpt="excerpt",
     )
     assert item.injection_flagged is False
+    assert item.content_sha256 == ""
+    assert item.fetched_at is None
+    assert item.origin == "fetched"
 
     with pytest.raises(ValidationError):
         SourceItem(  # type: ignore[call-arg]
@@ -65,6 +69,42 @@ def test_source_item_requires_core_fields() -> None:
             verified_facts=["fact"],
             # raw_excerpt missing
         )
+
+
+def test_source_record_and_source_item_phase2_fields() -> None:
+    now = datetime.now(timezone.utc)
+    record = SourceRecord(
+        url="https://example.com/a",
+        title="Example",
+        fetched_at=now,
+        content_sha256="abc123",
+        excerpt="body text",
+        injection_flagged=False,
+        origin="fetched",
+    )
+    assert record.content_sha256 == "abc123"
+
+    user = SourceRecord(
+        url="user://pasted-1",
+        title="Pasted notes",
+        fetched_at=now,
+        content_sha256="def456",
+        excerpt="my notes",
+        origin="user_supplied",
+    )
+    assert user.origin == "user_supplied"
+
+    item = SourceItem(
+        id="S1",
+        url=record.url,
+        title=record.title,
+        verified_facts=["fact"],
+        raw_excerpt=record.excerpt,
+        fetched_at=record.fetched_at,
+        content_sha256=record.content_sha256,
+        origin="fetched",
+    )
+    assert item.content_sha256 == "abc123"
 
 
 def test_content_brief_format_type_literal() -> None:
@@ -77,6 +117,7 @@ def test_content_brief_format_type_literal() -> None:
         sources=[],
     )
     assert brief.allowed_moment_ids == []
+    assert brief.source_hashes == []
 
     with pytest.raises(ValidationError):
         ContentBrief(
@@ -87,6 +128,32 @@ def test_content_brief_format_type_literal() -> None:
             target_word_max=2,
             sources=[],
         )
+
+
+def test_phase1_source_item_fixture_still_validates() -> None:
+    """Phase 1 fixtures omit Phase 2 fields; defaults must keep them loadable."""
+    payload = {
+        "id": "S1",
+        "url": "https://example.com/a",
+        "title": "Example",
+        "verified_facts": ["fact"],
+        "raw_excerpt": "excerpt",
+    }
+    item = SourceItem.model_validate(payload)
+    assert item.content_sha256 == ""
+    assert item.origin == "fetched"
+
+    brief = ContentBrief.model_validate(
+        {
+            "topic": "Zone 2",
+            "format_type": "walking_reel",
+            "angle": "keep it simple",
+            "target_word_min": 80,
+            "target_word_max": 140,
+            "sources": [payload],
+        }
+    )
+    assert brief.source_hashes == []
 
 
 def test_tier0_and_tier1_contracts() -> None:
@@ -257,6 +324,7 @@ def test_structured_output_schemas_are_strict_mode_safe() -> None:
     for model in (
         ToolResult,
         SourceItem,
+        SourceRecord,
         ContentBrief,
         Tier1Result,
         JudgeVerdict,

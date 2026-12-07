@@ -142,13 +142,20 @@ def _mock_start(
         run_id: str | None = None,
         as_of: date | None = None,
         force: bool = False,
+        urls: list[str] | None = None,
+        text_blobs: list[str] | None = None,
     ) -> RunState:
         state = _state(run_id or "run_mock", status=status, draft="mock draft")
         state.raw_prompt = raw_prompt
         _write_state(runs, state)
+        fake_start.last_urls = list(urls or [])  # type: ignore[attr-defined]
+        fake_start.last_text_blobs = list(text_blobs or [])  # type: ignore[attr-defined]
         return state
 
+    fake_start.last_urls = []  # type: ignore[attr-defined]
+    fake_start.last_text_blobs = []  # type: ignore[attr-defined]
     monkeypatch.setattr(AgencyLoop, "start", fake_start)
+    return None
 
 
 def _create(client: TestClient) -> str:
@@ -241,6 +248,25 @@ def test_create_run_returns_202(
     body = resp.json()
     assert body["run_id"].startswith("run_")
     assert isinstance(body["status"], str)
+
+
+def test_create_run_passes_urls_and_text_sources(
+    client: TestClient, env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _mock_start(monkeypatch, env.runs)
+    resp = client.post(
+        "/runs",
+        json={
+            "prompt": "why easy walks",
+            "profile": "sample",
+            "urls": ["https://example.com/a"],
+            "text_sources": ["pasted notes"],
+        },
+    )
+    assert resp.status_code == 202
+    start_fn = AgencyLoop.start
+    assert getattr(start_fn, "last_urls", None) == ["https://example.com/a"]
+    assert getattr(start_fn, "last_text_blobs", None) == ["pasted notes"]
 
 
 def test_create_run_background_writes_state(

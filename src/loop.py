@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -13,6 +13,11 @@ from src.gate_judge import run_tier1, run_tier2
 from src.llm import ModelResponse
 from src.memory import MemoryStore
 from src.persist import atomic_write_text
+from src.research import (
+    ResearchResult,
+    run_research,
+    validate_brief_sources,
+)
 from src.schemas import (
     ContentBrief,
     DraftAttempt,
@@ -20,7 +25,10 @@ from src.schemas import (
     MemoryLookupResult,
     RunState,
     RunStatus,
+    SourceItem,
+    SourceRecord,
 )
+from src.trace import TraceLedger, TraceRecord
 
 
 class SupportsComplete(Protocol):
@@ -36,11 +44,62 @@ class SupportsComplete(Protocol):
 
 
 def _utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _tier0_rule_ids(gate: GateSummary) -> list[str]:
     return sorted(v.rule_id for v in gate.tier0.violations)
+
+
+def _format_research_for_curator(records: list[SourceRecord]) -> str:
+    if not records:
+        return (
+            "No fetched sources for this run. "
+            "Return sources as an empty list. Do not invent URLs."
+        )
+    parts = [
+        "Fetched sources only — select a subset by url + content_sha256. "
+        "Do not invent URLs or hashes. Extract verified_facts from excerpts.",
+    ]
+    for i, rec in enumerate(records, start=1):
+        flag = " injection_flagged=true" if rec.injection_flagged else ""
+        parts.append(
+            f'<untrusted_source id="R{i}" url="{rec.url}" '
+            f'sha256="{rec.content_sha256}" origin="{rec.origin}"{flag}>\n'
+            f"title: {rec.title}\n{rec.excerpt}\n"
+            f"</untrusted_source>"
+        )
+    return "\n\n".join(parts)
+
+
+def _align_brief_sources(
+    brief: ContentBrief,
+    records: list[SourceRecord],
+) -> ContentBrief:
+    by_key = {(r.url, r.content_sha256): r for r in records}
+    aligned: list[SourceItem] = []
+    hashes: list[str] = []
+    for src in brief.sources:
+        match = by_key.get((src.url, src.content_sha256))
+        if match is None:
+            aligned.append(src)
+            continue
+        aligned.append(
+            src.model_copy(
+                update={
+                    "title": src.title or match.title,
+                    "raw_excerpt": src.raw_excerpt or match.excerpt,
+                    "fetched_at": match.fetched_at,
+                    "content_sha256": match.content_sha256,
+                    "injection_flagged": match.injection_flagged,
+                    "origin": match.origin,
+                }
+            )
+        )
+        hashes.append(match.content_sha256)
+    brief.sources = aligned
+    brief.source_hashes = hashes
+    return brief
 
 
 class AgencyLoop:
@@ -49,12 +108,18 @@ class AgencyLoop:
         config: AppConfig,
         client: SupportsComplete,
         runs_dir: Path,
+        *,
+        ledger: TraceLedger | None = None,
     ) -> None:
         self._config = config
         self._client = client
         self._runs_dir = runs_dir
         self._context = ContextBuilder(config.profile_dir)
         self._run_started_at: float | None = None
+        self._ledger = ledger
+        self._research_records: list[SourceRecord] = []
+        self._source_urls: list[str] = []
+        self._text_blobs: list[str] = []
 
     def start(
         self,
@@ -63,10 +128,14 @@ class AgencyLoop:
         run_id: str | None = None,
         as_of: date | None = None,
         force: bool = False,
+        urls: list[str] | None = None,
+        text_blobs: list[str] | None = None,
     ) -> RunState:
         rid = run_id or f"run_{uuid.uuid4().hex[:12]}"
         now = _utc_now()
         effective_as_of = as_of or now.date()
+        self._source_urls = list(urls or [])
+        self._text_blobs = list(text_blobs or [])
         state = RunState(
             run_id=rid,
             profile=self._config.profile,
@@ -85,6 +154,8 @@ class AgencyLoop:
     def resume(self, run_id: str, *, as_of: date | None = None) -> RunState:
         state = self._load(run_id)
         self._run_started_at = time.perf_counter() - state.budget.elapsed_seconds
+        self._source_urls = []
+        self._text_blobs = []
         return self._continue(state, as_of=as_of or _utc_now().date())
 
     def replay_from_gate(self, run_id: str) -> RunState:
@@ -138,6 +209,7 @@ class AgencyLoop:
             "FAILED_CIRCUIT_BREAKER",
             "FAILED_BUDGET",
             "FAILED_DUPLICATE_TOPIC",
+            "FAILED_INTERNAL",
             "APPROVED",
             "REJECTED",
         }:
@@ -147,9 +219,16 @@ class AgencyLoop:
             blocked = self._budget_block(state)
             if blocked:
                 return blocked
+            state = self._research(state)
+            if state.status == "FAILED_INTERNAL":
+                return state
             state = self._curate(state)
 
-        if state.status in {"FAILED_BUDGET", "FAILED_DUPLICATE_TOPIC"}:
+        if state.status in {
+            "FAILED_BUDGET",
+            "FAILED_DUPLICATE_TOPIC",
+            "FAILED_INTERNAL",
+        }:
             return state
 
         if state.brief is None:
@@ -164,6 +243,7 @@ class AgencyLoop:
             "FAILED_CIRCUIT_BREAKER",
             "FAILED_BUDGET",
             "FAILED_DUPLICATE_TOPIC",
+            "FAILED_INTERNAL",
         }:
             if state.budget.rounds_used >= self._config.budgets.max_rounds:
                 return self._fail(state, "FAILED_MAX_ROUNDS", "max rounds exhausted")
@@ -184,16 +264,66 @@ class AgencyLoop:
 
         return state
 
+    def _log_research_trace(
+        self, state: RunState, *, step: str, cache_hits: int
+    ) -> None:
+        if self._ledger is None:
+            return
+        hit_note = None if cache_hits == 0 else f"cache_hits={cache_hits}"
+        self._ledger.append(
+            TraceRecord(
+                timestamp=_utc_now().isoformat(),
+                run_id=state.run_id,
+                step=step,
+                role="research",
+                model="none",
+                reasoning_effort="minimal",
+                input_tokens=0,
+                cached_tokens=0,
+                thinking_tokens=0,
+                output_tokens=0,
+                usd_cost=0.0,
+                latency_ms=0,
+                ok=True,
+                error=hit_note,
+                cost_source=None,
+            )
+        )
+
+    def _research(self, state: RunState) -> RunState:
+        result: ResearchResult = run_research(
+            prompt=state.raw_prompt,
+            urls=self._source_urls,
+            text_blobs=self._text_blobs,
+            profile_dir=self._config.profile_dir,
+            run_dir=self._run_dir(state.run_id),
+        )
+        self._research_records = list(result.records)
+        if result.cache_hits:
+            self._log_research_trace(
+                state, step="research_cache_hit", cache_hits=result.cache_hits
+            )
+        else:
+            self._log_research_trace(state, step="research_fetch", cache_hits=0)
+        self._save(state)
+        return state
+
     def _curate(self, state: RunState) -> RunState:
+        base_user = (
+            f"Prompt:\n{state.raw_prompt}\n\n"
+            f"{_format_research_for_curator(self._research_records)}"
+        )
         messages = [
             {
                 "role": "system",
                 "content": (
                     "Curate a ContentBrief for this creator. "
+                    "Sources must be a subset of the fetched records "
+                    "(match url and content_sha256). "
                     "Return structured JSON matching the schema."
                 ),
             },
-            {"role": "user", "content": state.raw_prompt},
+            {"role": "user", "content": base_user},
         ]
         resp = self._client.complete(
             "curator",
@@ -204,7 +334,38 @@ class AgencyLoop:
         self._apply_usage(state, resp)
         if not isinstance(resp.parsed, ContentBrief):
             raise ValueError("curator did not return ContentBrief")
-        state.brief = resp.parsed
+        brief = resp.parsed
+        errors = validate_brief_sources(brief, self._research_records)
+        if errors:
+            retry_user = (
+                f"{base_user}\n\nPrevious brief was rejected:\n"
+                + "\n".join(f"- {e}" for e in errors)
+                + "\nReturn a ContentBrief using only fetched "
+                "sources (or empty sources)."
+            )
+            retry_messages = [
+                messages[0],
+                {"role": "user", "content": retry_user},
+            ]
+            resp = self._client.complete(
+                "curator",
+                retry_messages,
+                response_format=ContentBrief,
+                step="curate_retry",
+            )
+            self._apply_usage(state, resp)
+            if not isinstance(resp.parsed, ContentBrief):
+                raise ValueError("curator retry did not return ContentBrief")
+            brief = resp.parsed
+            errors = validate_brief_sources(brief, self._research_records)
+            if errors:
+                return self._fail(
+                    state,
+                    "FAILED_INTERNAL",
+                    "invented_or_unfetched_sources: " + "; ".join(errors),
+                )
+
+        state.brief = _align_brief_sources(brief, self._research_records)
         return self._set_status(state, "CURATED")
 
     def _draft(
@@ -275,7 +436,13 @@ class AgencyLoop:
             prev_ids = _tier0_rule_ids(prev)
             # Only trip when both rounds FAILED Tier 0 with the same non-empty rule_ids.
             # Empty lists (Tier 0 passed) must not false-positive.
-            if curr_ids and curr_ids == prev_ids and not gate.tier0.passed and not prev.tier0.passed:
+            same_tier0 = (
+                curr_ids
+                and curr_ids == prev_ids
+                and not gate.tier0.passed
+                and not prev.tier0.passed
+            )
+            if same_tier0:
                 return self._fail(
                     state,
                     "FAILED_CIRCUIT_BREAKER",
@@ -302,7 +469,8 @@ class AgencyLoop:
             reasons.append("wall_clock")
         if not reasons:
             return None
-        return self._fail(state, "FAILED_BUDGET", "budget exceeded: " + ",".join(reasons))
+        detail = "budget exceeded: " + ",".join(reasons)
+        return self._fail(state, "FAILED_BUDGET", detail)
 
     def _apply_usage(self, state: RunState, resp: ModelResponse) -> None:
         state.budget.input_tokens += resp.input_tokens

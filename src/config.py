@@ -35,6 +35,10 @@ class Budgets(BaseModel):
     max_output_tokens_per_run: int
 
 
+class ResearchConfig(BaseModel):
+    search_enabled: bool = False
+
+
 class ModelPricing(BaseModel):
     input_per_1m: float
     output_per_1m: float
@@ -47,6 +51,7 @@ class AppConfig(BaseModel):
     profile_dir: Path
     config_path: Path
     pricing_overrides: dict[str, ModelPricing] = Field(default_factory=dict)
+    research: ResearchConfig = Field(default_factory=ResearchConfig)
 
 
 def _default_repo_root() -> Path:
@@ -311,11 +316,17 @@ def load_config(
         roles, pricing_overrides, is_catalog_priced=is_catalog_priced
     )
 
+    research_raw = raw.get("research", {}) or {}
+    if not isinstance(research_raw, dict):
+        raise ValueError("config.yaml research must be a mapping")
+    research = ResearchConfig.model_validate(research_raw)
+
     return AppConfig(
         budgets=budgets,
         roles=roles,
         profile=profile,
         profile_dir=profile_dir,
         config_path=path,
+        research=research,
         pricing_overrides=pricing_overrides,
     )

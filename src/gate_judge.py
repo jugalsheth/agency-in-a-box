@@ -105,7 +105,7 @@ def run_tier2(
         f"Topic: {brief.topic}\n"
         f"Angle: {brief.angle}\n"
         f"Word band: {brief.target_word_min}-{brief.target_word_max}\n"
-        f"Sources: {json.dumps([s.model_dump() for s in brief.sources])}\n\n"
+        f"Sources: {json.dumps([s.model_dump(mode='json') for s in brief.sources])}\n\n"
         f"Draft:\n{draft}\n\n"
         "Remember the rubric dimensions: friend_test, gate_zero_viewer_rule, "
         "mechanical_loop, named_artifact, voice_fidelity, hook_strength."
