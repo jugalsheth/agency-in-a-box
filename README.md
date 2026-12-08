@@ -3,7 +3,7 @@
 [![CI](https://github.com/jugalsheth/agency-in-a-box/actions/workflows/ci.yml/badge.svg)](https://github.com/jugalsheth/agency-in-a-box/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/badge/release-v0.2.0-blue.svg)](https://github.com/jugalsheth/agency-in-a-box/releases/tag/v0.2.0)
-[![tests](https://img.shields.io/badge/tests-269-brightgreen.svg)](https://github.com/jugalsheth/agency-in-a-box/tree/main/tests)
+[![tests](https://img.shields.io/badge/tests-281-brightgreen.svg)](https://github.com/jugalsheth/agency-in-a-box/tree/main/tests)
 
 **One idea in → a gated multi-surface ContentPack out** (reel script + LinkedIn post + carousel + newsletter + talking-head), researched, on-voice, cost-traced — then **you** publish by hand.
 
