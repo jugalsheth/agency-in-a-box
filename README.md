@@ -1,10 +1,19 @@
 # Agency-in-a-box
 
+[![CI](https://github.com/jugalsheth/agency-in-a-box/actions/workflows/ci.yml/badge.svg)](https://github.com/jugalsheth/agency-in-a-box/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Release](https://img.shields.io/badge/release-v0.2.0-blue.svg)](https://github.com/jugalsheth/agency-in-a-box/releases/tag/v0.2.0)
+[![tests](https://img.shields.io/badge/tests-269-brightgreen.svg)](https://github.com/jugalsheth/agency-in-a-box/tree/main/tests)
+
 **One idea in → a gated multi-surface ContentPack out** (reel script + LinkedIn post + carousel + newsletter + talking-head), researched, on-voice, cost-traced — then **you** publish by hand.
 
 Local harness (CLI + optional Studio). MIT. Not a chatbot, not an auto-poster.
 
 > **Security:** The API has **no auth** — localhost only. See [SECURITY.md](SECURITY.md). Approve ≠ social publishing.
+
+<!-- DEMO GIF: insert docs/demo.gif here when it lands -->
+
+The $0 demo — no API keys. Run it: `uv run agency demo`
 
 ## 60-second demo ($0, no API keys)
 
@@ -41,7 +50,7 @@ Mobile (390px):
 
 ![Studio mobile](docs/phase2-e-mobile-390.png)
 
-## What you get
+## AI content creation harness
 
 | Surface | Path | Run with |
 | --- | --- | --- |
@@ -65,7 +74,7 @@ Mobile (390px):
 
 Live USD varies with provider pricing and round count; every call is in `runs/<id>/trace.jsonl`.
 
-## Full quickstart (with keys)
+## Works with Gemini, Groq, and OpenRouter models
 
 ```bash
 uv sync
@@ -84,6 +93,8 @@ uv run agency profile init \
 
 Studio Quick setup can paste the same posts (separate with a `---` line) or run the $0 demo.
 
+Model IDs live only in `config.yaml` (LiteLLM routing in `src/llm.py`). Swap Gemini ↔ Groq ↔ OpenRouter by editing that file — not application code.
+
 ## Why this exists
 
 Solo creators need a **production line**, not another chat thread:
@@ -93,6 +104,10 @@ Solo creators need a **production line**, not another chat thread:
 3. **Human is the publish boundary** — approve writes a SHA-256 manifest; `verify-hash` fails on a one-word edit. Never posts to social APIs.
 4. **Provider-agnostic** — LiteLLM only in `src/llm.py`; model IDs only in `config.yaml`.
 5. **Multi-surface pack** — one gated idea → reel + LinkedIn + carousel + newsletter (+ talking head), claim-checked.
+
+## How the eval gate works
+
+Drafts face a three-tier gate before a human ever sees them: deterministic Tier 0, fast Tier 1 checks, then a cross-family Tier 2 judge with a **24/30** ship threshold. Offline evals cover **E1–E24**. Approving still does not publish — you do.
 
 ## What this is not
 
@@ -104,7 +119,10 @@ Solo creators need a **production line**, not another chat thread:
 ## Architecture & contributing
 
 - Current map: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [Roadmap — vote with a 👍](docs/ROADMAP.md)
+- [Discussions](https://github.com/jugalsheth/agency-in-a-box/discussions)
 - Phase 1 history / invariants source: [BUILD.md](BUILD.md)
 - Studio notes: [web/README.md](web/README.md)
 - Contribute: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Security: [SECURITY.md](SECURITY.md)
+- Code of Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
