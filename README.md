@@ -11,7 +11,7 @@ Local harness (CLI + optional Studio). MIT. Not a chatbot, not an auto-poster.
 
 > **Security:** The API has **no auth** — localhost only. See [SECURITY.md](SECURITY.md). Approve ≠ social publishing.
 
-<!-- DEMO GIF: insert docs/demo.gif here when it lands -->
+![Agency-in-a-box demo — one idea becomes a gated content pack](docs/demo.gif)
 
 The $0 demo — no API keys. Run it: `uv run agency demo`
 
