@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal
 
 import typer
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.config import load_config
 from src.context import ContextBuilder
@@ -42,6 +42,8 @@ FormatType = Literal[
 
 
 class BriefSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     topic: str = ""
     format_type: FormatType = "walking_reel"
     angle: str = ""
@@ -52,6 +54,10 @@ class BriefSpec(BaseModel):
 
 
 class EvalCase(BaseModel):
+    # Fail loudly on misplaced YAML keys. The first live run (2026-12-14)
+    # silently dropped top-level `sources:` from nine cases.
+    model_config = ConfigDict(extra="forbid")
+
     id: str
     expected: str
     human_label: str
@@ -135,6 +141,7 @@ class EvalReport(BaseModel):
     total_usd: float = 0.0
     mode: Literal["offline", "live"] = "offline"
     cases: list[CaseResult]
+    report_path: str | None = None
 
 
 class _FixtureClient:
@@ -273,7 +280,9 @@ def run_suite(
         mode=mode,
         cases=results,
     )
-    _write_report(report, report_dir, report_date, profile, repeats)
+    report.report_path = str(
+        _write_report(report, report_dir, report_date, profile, repeats)
+    )
     return report
 
 
@@ -733,7 +742,7 @@ def _write_report(
     report_date: date,
     profile: str,
     repeats: int,
-) -> None:
+) -> Path:
     report_dir.mkdir(parents=True, exist_ok=True)
     tier1_models = _unique_models(
         [model for case in report.cases for model in case.tier1_models]
@@ -767,7 +776,13 @@ def _write_report(
     for case in report.cases:
         lines.append(_format_case_bullet(case))
     path = report_dir / f"{report_date.isoformat()}.md"
+    suffix = 2
+    while path.exists():
+        # A corrected same-day rerun must never erase the earlier evidence.
+        path = report_dir / f"{report_date.isoformat()}-{suffix}.md"
+        suffix += 1
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
 
 
 def _format_case_bullet(case: CaseResult) -> str:
@@ -819,7 +834,7 @@ def main(
         f"mode={report.mode} pass^{repeats}={report.pass_n_rate:.3f} "
         f"Overall TPR={format_rate(report.tpr)} Overall TNR={format_rate(report.tnr)} "
         f"Tier-2 TPR={format_rate(report.tier2_tpr)} Tier-2 TNR={format_rate(report.tier2_tnr)} "
-        f"USD={report.total_usd:.6f} report={out}"
+        f"USD={report.total_usd:.6f} report={report.report_path or out}"
     )
 
 

@@ -11,10 +11,10 @@ brief:
   target_word_min: 80
   target_word_max: 180
   allowed_moment_ids: []
-sources:
-  - id: S1
-    url: https://example.test/easy-walks
-    title: Easy aerobic walks
-    verified_facts:
-      - Easy aerobic walks support a conversational pace.
-    raw_excerpt: Easy aerobic walks support a conversational pace.
+  sources:
+    - id: S1
+      url: https://example.test/easy-walks
+      title: Easy aerobic walks
+      verified_facts:
+        - Easy aerobic walks support a conversational pace.
+      raw_excerpt: Easy aerobic walks support a conversational pace.

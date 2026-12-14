@@ -395,3 +395,40 @@ def test_eval_runner_does_not_touch_live_urls_or_profile_state(
     )
     after = {path.name: path.read_bytes() for path in sorted(state_dir.glob("*.json"))}
     assert before == after
+
+
+def test_all_eval_cases_load_without_dropped_sources() -> None:
+    from evals.run_evals import _load_cases
+
+    cases = {case.id: case for case in _load_cases(REPO_ROOT / "evals" / "cases")}
+    for case_id in [f"E{i}" for i in range(11, 19)] + ["E24"]:
+        assert cases[case_id].brief is not None
+        assert [source.id for source in cases[case_id].brief.sources] == ["S1"]
+
+
+def test_misplaced_eval_case_field_fails_loudly() -> None:
+    from pydantic import ValidationError
+
+    from evals.run_evals import EvalCase
+
+    with pytest.raises(ValidationError, match="sources"):
+        EvalCase.model_validate(
+            {
+                "id": "E99",
+                "expected": "PASS",
+                "human_label": "pass",
+                "brief": {},
+                "sources": [],
+            }
+        )
+
+
+def test_same_day_report_rerun_does_not_overwrite(tmp_path: Path) -> None:
+    from evals.run_evals import _write_report
+
+    report = EvalReport(tpr=1.0, tnr=1.0, mode="live", cases=[])
+    first = _write_report(report, tmp_path, REPORT_DATE, "sample", repeats=1)
+    second = _write_report(report, tmp_path, REPORT_DATE, "sample", repeats=1)
+    assert first.name == f"{REPORT_DATE.isoformat()}.md"
+    assert second.name == f"{REPORT_DATE.isoformat()}-2.md"
+    assert first.exists() and second.exists()
