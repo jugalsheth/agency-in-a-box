@@ -1,9 +1,10 @@
 # Roadmap
 
-The latest published GitHub release is v0.2.0. The v0.3 code removes demo
-and Studio friction; it becomes a published release only when its tag exists.
+The latest published GitHub release is
+[v0.3.0](https://github.com/jugalsheth/agency-in-a-box/releases/tag/v0.3.0).
+It removes demo and Studio friction.
 
-## v0.3
+## v0.3.0 (published)
 
 - `uvx` zero-clone $0 demo from GitHub — [#24](https://github.com/jugalsheth/agency-in-a-box/issues/24)
 - One-command clone Studio (`agency studio`) — [#25](https://github.com/jugalsheth/agency-in-a-box/issues/25)
