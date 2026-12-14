@@ -225,7 +225,7 @@ def test_live_uses_model_client_for_gate_cases_not_e6_e9_e10(
             self.spent += 0.01
             if role == "gate_judge":
                 judge_roles.append(role)
-                return SimpleNamespace(parsed=tier2_pass, usd_cost=0.01)
+                return SimpleNamespace(parsed=tier2_pass, usd_cost=0.01, model="groq/judge-actual")
             if role == "gate_tier1":
                 if "87%" in user or "quit" in user.lower():
                     parsed: Tier1Result | JudgeVerdict = tier1_e4
@@ -233,7 +233,7 @@ def test_live_uses_model_client_for_gate_cases_not_e6_e9_e10(
                     parsed = tier1_e7
                 else:
                     parsed = tier1_pass
-                return SimpleNamespace(parsed=parsed, usd_cost=0.01)
+                return SimpleNamespace(parsed=parsed, usd_cost=0.01, model="groq/tier1-fallback")
             raise ValueError(f"unexpected role: {role}")
 
     monkeypatch.setattr("evals.run_evals.ModelClient", FakeModelClient)
@@ -258,6 +258,12 @@ def test_live_uses_model_client_for_gate_cases_not_e6_e9_e10(
     assert judge_roles  # E1–E3 reach Tier 2 via live client
     text = (tmp_path / f"{REPORT_DATE.isoformat()}.md").read_text(encoding="utf-8")
     assert "mode: live" in text.lower()
+    assert "Actual Tier-1 models: groq/tier1-fallback" in text
+    assert "Actual Tier-2 models: groq/judge-actual" in text
+    assert "tier1_model=groq/tier1-fallback" in text
+    assert "tier2_model=groq/judge-actual" in text
+    assert _case(report, "E1").tier1_models == ["groq/tier1-fallback"]  # type: ignore[attr-defined]
+    assert _case(report, "E1").tier2_models == ["groq/judge-actual"]  # type: ignore[attr-defined]
     assert _case(report, "E6").matched is True  # type: ignore[attr-defined]
     assert _case(report, "E9").matched is True  # type: ignore[attr-defined]
     assert _case(report, "E10").matched is True  # type: ignore[attr-defined]

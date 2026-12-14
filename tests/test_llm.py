@@ -6,7 +6,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from litellm.exceptions import BadRequestError, RateLimitError, ServiceUnavailableError
+from litellm.exceptions import (
+    BadRequestError,
+    PaymentRequiredError,
+    RateLimitError,
+    ServiceUnavailableError,
+)
 from pydantic import BaseModel
 
 import litellm
@@ -275,6 +280,58 @@ def test_falls_back_to_fallback_model(tmp_path: Path) -> None:
     assert calls[:3] == [primary, primary, primary]
     assert fallback in calls
     assert calls[3] == fallback
+
+
+def test_payment_required_falls_back_without_retrying_primary(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    primary = "gemini/gemini-3.1-flash-lite"
+    fallback = "groq/openai/gpt-oss-20b"
+    calls: list[str] = []
+
+    def completion_fn(**kwargs: Any) -> Any:
+        model = kwargs["model"]
+        calls.append(model)
+        if model == primary:
+            raise PaymentRequiredError(
+                "prepayment credits are depleted",
+                llm_provider="gemini",
+                model=model,
+            )
+        return _fake_response("recovered")
+
+    cfg = _config(tmp_path, role=_role(model=primary, fallback=fallback))
+    client = _make_client(tmp_path, completion_fn=completion_fn, config=cfg)
+    result = client.complete("curator", [{"role": "user", "content": "hi"}])
+
+    assert result.content == "recovered"
+    assert result.model == fallback
+    assert calls == [primary, fallback]  # a 402 must not burn retries
+    assert client._test_sleeps == []  # type: ignore[attr-defined]
+    err = capsys.readouterr().err
+    assert "payment required" in err
+    assert fallback in err
+    ledger = client._test_ledger_path  # type: ignore[attr-defined]
+    records = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    assert [(record["model"], record["ok"]) for record in records] == [
+        (primary, False),
+        (fallback, True),
+    ]
+
+
+def test_payment_required_on_fallback_still_raises(tmp_path: Path) -> None:
+    calls: list[str] = []
+
+    def completion_fn(**kwargs: Any) -> Any:
+        calls.append(kwargs["model"])
+        raise PaymentRequiredError(
+            "credits depleted", llm_provider="test", model=kwargs["model"]
+        )
+
+    client = _make_client(tmp_path, completion_fn=completion_fn)
+    with pytest.raises(PaymentRequiredError):
+        client.complete("curator", [{"role": "user", "content": "hi"}])
+    assert calls == ["gemini/test-primary", "groq/test-fallback"]
 
 
 def test_json_validate_failed_retries_then_falls_back(tmp_path: Path) -> None:

@@ -96,6 +96,8 @@ class _Once(BaseModel):
     duplicate_topic_id: str | None = None
     moment_refusals: list[MomentRefusal] = Field(default_factory=list)
     allowed_moment_ids: list[str] = Field(default_factory=list)
+    tier1_model: str | None = None
+    tier2_model: str | None = None
 
 
 class CaseResult(BaseModel):
@@ -120,6 +122,8 @@ class CaseResult(BaseModel):
     duplicate_topic_id: str | None = None
     moment_refusals: list[MomentRefusal] = Field(default_factory=list)
     allowed_moment_ids: list[str] = Field(default_factory=list)
+    tier1_models: list[str] = Field(default_factory=list)
+    tier2_models: list[str] = Field(default_factory=list)
 
 
 class EvalReport(BaseModel):
@@ -365,6 +369,10 @@ def _once(
     )
 
 
+def _unique_models(models: list[str | None]) -> list[str]:
+    return list(dict.fromkeys(model for model in models if model))
+
+
 def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
     outcomes = [item.outcome for item in runs]
     last = runs[-1]
@@ -391,6 +399,8 @@ def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
         duplicate_topic_id=last.duplicate_topic_id,
         moment_refusals=last.moment_refusals,
         allowed_moment_ids=last.allowed_moment_ids,
+        tier1_models=_unique_models([run.tier1_model for run in runs]),
+        tier2_models=_unique_models([run.tier2_model for run in runs]),
     )
 
 
@@ -447,6 +457,8 @@ def _run_story(
         top_failure=gate.top_failure,
         moment_refusals=refusals,
         allowed_moment_ids=allowed,
+        tier1_model=gate.tier1_model,
+        tier2_model=gate.tier2_model,
     )
 
 
@@ -568,6 +580,7 @@ def _run_gate_live(
             failure_rules=failed,
             deciding_tier="T1",
             top_failure=failed[0] if failed else "TIER1",
+            tier1_model=getattr(resp1, "model", None),
         )
     _maybe_delay(delay)
     verdict, resp2, _roles = run_tier2(draft, brief, profile_dir, client)
@@ -580,6 +593,8 @@ def _run_gate_live(
         deciding_tier="T2",
         tier2_score=verdict.total_score,
         top_failure=_tier2_top_failure(verdict),
+        tier1_model=getattr(resp1, "model", None),
+        tier2_model=getattr(resp2, "model", None),
     )
 
 
@@ -720,6 +735,12 @@ def _write_report(
     repeats: int,
 ) -> None:
     report_dir.mkdir(parents=True, exist_ok=True)
+    tier1_models = _unique_models(
+        [model for case in report.cases for model in case.tier1_models]
+    )
+    tier2_models = _unique_models(
+        [model for case in report.cases for model in case.tier2_models]
+    )
     lines = [
         f"# Eval report {report_date.isoformat()}",
         "",
@@ -728,6 +749,8 @@ def _write_report(
         f"Repeats: {repeats}",
         f"pass^{repeats}={report.pass_n_rate:.3f}",
         f"Total USD={report.total_usd:.6f}",
+        f"Actual Tier-1 models: {', '.join(tier1_models) or 'none (no live Tier-1 calls)'}",
+        f"Actual Tier-2 models: {', '.join(tier2_models) or 'none (no live Tier-2 calls)'}",
         "",
         "Positive class for defect-detection is human label `reject`.",
         "TPR = rejected_by_system / human_reject (sensitivity).",
@@ -761,6 +784,10 @@ def _format_case_bullet(case: CaseResult) -> str:
         parts.append(f"reason={case.top_failure}")
     elif case.failure_rules:
         parts.append(f"reason={case.failure_rules[0]}")
+    if case.tier1_models:
+        parts.append(f"tier1_model={'+'.join(case.tier1_models)}")
+    if case.tier2_models:
+        parts.append(f"tier2_model={'+'.join(case.tier2_models)}")
     return ", ".join(parts)
 
 

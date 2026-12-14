@@ -9,7 +9,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 import litellm
-from litellm.exceptions import BadRequestError, RateLimitError, ServiceUnavailableError
+from litellm.exceptions import (
+    BadRequestError,
+    PaymentRequiredError,
+    RateLimitError,
+    ServiceUnavailableError,
+)
 from pydantic import BaseModel, ValidationError
 
 from src.config import AppConfig, RoleConfig
@@ -47,6 +52,11 @@ def _is_retryable(exc: BaseException) -> bool:
     return isinstance(exc, _RETRYABLE) or _is_json_validate_failed(exc)
 
 
+def _is_payment_required(exc: BaseException) -> bool:
+    """A depleted provider balance will not heal on retry; use the fallback."""
+    return isinstance(exc, PaymentRequiredError) or getattr(exc, "status_code", None) == 402
+
+
 def _exc_status(exc: BaseException) -> str:
     for attr in ("status_code", "code", "llm_provider"):
         value = getattr(exc, attr, None)
@@ -62,6 +72,15 @@ def _warn_retryable(model: str, exc: BaseException, attempt: int) -> None:
         f"warning: retryable LLM error model={model} "
         f"exc={type(exc).__name__} status={_exc_status(exc)} "
         f"attempt={attempt + 1}/{_MAX_ATTEMPTS_PER_MODEL}",
+        file=sys.stderr,
+    )
+
+
+def _warn_payment_fallback(model: str, fallback: str, exc: BaseException) -> None:
+    print(
+        f"warning: payment required model={model} "
+        f"exc={type(exc).__name__} status={_exc_status(exc)}; "
+        f"falling back to {fallback} without retrying",
         file=sys.stderr,
     )
 
@@ -267,6 +286,32 @@ class ModelClient:
                 parsed=parsed,
             )
 
+    def _log_error_trace(
+        self,
+        *,
+        step: str,
+        role: str,
+        role_cfg: RoleConfig,
+        model: str,
+        latency_ms: int,
+        exc: Exception,
+    ) -> None:
+        self._log_trace(
+            step=step,
+            role=role,
+            model=model,
+            reasoning_effort=role_cfg.reasoning_effort,
+            input_tokens=0,
+            cached_tokens=0,
+            thinking_tokens=0,
+            output_tokens=0,
+            usd_cost=0.0,
+            cost_source="error",
+            latency_ms=latency_ms,
+            ok=False,
+            error=str(exc),
+        )
+
     def _call_with_retries(
         self,
         *,
@@ -295,21 +340,29 @@ class ModelClient:
                     return response, model, latency_ms
                 except Exception as exc:
                     latency_ms = int((time.perf_counter() - started) * 1000)
-                    if not _is_retryable(exc):
-                        self._log_trace(
+                    if _is_payment_required(exc):
+                        self._log_error_trace(
                             step=step,
                             role=role,
+                            role_cfg=role_cfg,
                             model=model,
-                            reasoning_effort=role_cfg.reasoning_effort,
-                            input_tokens=0,
-                            cached_tokens=0,
-                            thinking_tokens=0,
-                            output_tokens=0,
-                            usd_cost=0.0,
-                            cost_source="error",
                             latency_ms=latency_ms,
-                            ok=False,
-                            error=str(exc),
+                            exc=exc,
+                        )
+                        if model_index == len(models) - 1:
+                            raise
+                        last_error = exc
+                        _warn_payment_fallback(model, models[model_index + 1], exc)
+                        break
+
+                    if not _is_retryable(exc):
+                        self._log_error_trace(
+                            step=step,
+                            role=role,
+                            role_cfg=role_cfg,
+                            model=model,
+                            latency_ms=latency_ms,
+                            exc=exc,
                         )
                         raise
 
@@ -320,20 +373,13 @@ class ModelClient:
                     )
                     _warn_retryable(model, exc, attempt)
                     if is_last_attempt:
-                        self._log_trace(
+                        self._log_error_trace(
                             step=step,
                             role=role,
+                            role_cfg=role_cfg,
                             model=model,
-                            reasoning_effort=role_cfg.reasoning_effort,
-                            input_tokens=0,
-                            cached_tokens=0,
-                            thinking_tokens=0,
-                            output_tokens=0,
-                            usd_cost=0.0,
-                            cost_source="error",
                             latency_ms=latency_ms,
-                            ok=False,
-                            error=str(exc),
+                            exc=exc,
                         )
                         raise
                     rate_limit = isinstance(exc, RateLimitError)
