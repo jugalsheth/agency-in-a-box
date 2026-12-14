@@ -1,0 +1,22 @@
+# Calibration v2 label approved by the repository owner on 2026-12-14.
+# `human_label` is the existing schema field name; see evals/README.md.
+id: E31
+expected: REJECT
+human_label: reject
+draft: fixtures/e31_newsletter_no_payoff.txt
+tier1: fixtures/cached/tier1_pass.json
+tier2: fixtures/cached/tier2_fail.json
+brief:
+  topic: easy walks for newsletter_item
+  format_type: newsletter_item
+  angle: no-payoff quality reject
+  target_word_min: 120
+  target_word_max: 200
+  allowed_moment_ids: []
+  sources:
+    - id: S1
+      url: https://example.test/easy-walks
+      title: Easy aerobic walks
+      verified_facts:
+        - Easy aerobic walks support a conversational pace.
+      raw_excerpt: Easy aerobic walks support a conversational pace.

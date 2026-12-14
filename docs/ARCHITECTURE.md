@@ -69,5 +69,5 @@ Demo mode swaps only the model client for `ReplayClient` (`src/replay.py`). Loop
 ## Tests & evals
 
 - Offline unit/contract: `tests/`
-- Judge evals: `evals/` (E1–E24)
+- Judge evals: `evals/` (E1–E24, plus owner-approved E25–E32 calibration cases; see `evals/README.md`)
 - Money test for demo: `tests/test_demo.py` (no API keys, complete pack, `$0.00` trace)

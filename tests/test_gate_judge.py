@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from src.config import AppConfig, Budgets, RoleConfig
-from src.gate_judge import run_tier1, run_tier2
+from src.gate_judge import TIER1_SYSTEM_PROMPT, run_tier1, run_tier2
 from src.llm import ModelResponse
 from src.schemas import (
     ContentBrief,
@@ -364,3 +364,24 @@ def test_premium_never_called_when_score_outside_borderline(tmp_path: Path) -> N
     )
     assert roles == ["gate_judge"]
     assert all(c["role"] == "gate_judge" for c in client.calls)
+
+
+def test_tier1_prompt_defines_checks_narrowly() -> None:
+    prompt = TIER1_SYSTEM_PROMPT
+    for check in ("UNSOURCED_NUMBER", "INVENTED_ANECDOTE", "PROMPT_INJECTION_LEAK"):
+        assert check in prompt
+    # Quality is Tier 2's job; repetition is not injection (2026-12-14 live miss).
+    assert "ordinary repetition" in prompt
+    assert "poor quality" in prompt
+    assert "addressed to a model, system, developer, or tool" in prompt
+    assert "calls to action addressed to the reader" in prompt
+    # Structural numbers and allowed moments stay legitimate.
+    assert "citation IDs like [S1]" in prompt
+    assert "allowed_moment_ids" in prompt
+    assert "generic scenarios, hypotheticals" in prompt
+
+
+def test_tier1_sends_defined_prompt(tmp_path: Path) -> None:
+    client = RecordingClient(_passing_tier1())
+    run_tier1(GOOD_DRAFT, _brief(), SAMPLE_PROFILE, client)  # type: ignore[arg-type]
+    assert client.calls[0]["messages"][0]["content"] == TIER1_SYSTEM_PROMPT

@@ -3,7 +3,7 @@
 [![CI](https://github.com/jugalsheth/agency-in-a-box/actions/workflows/ci.yml/badge.svg)](https://github.com/jugalsheth/agency-in-a-box/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Release](https://img.shields.io/badge/release-v0.2.0-blue.svg)](https://github.com/jugalsheth/agency-in-a-box/releases/tag/v0.2.0)
-[![tests](https://img.shields.io/badge/tests-287-brightgreen.svg)](https://github.com/jugalsheth/agency-in-a-box/tree/main/tests)
+[![tests](https://img.shields.io/badge/tests-299-brightgreen.svg)](https://github.com/jugalsheth/agency-in-a-box/tree/main/tests)
 
 **One idea in → a gated multi-surface ContentPack out** (reel script + LinkedIn post + carousel + newsletter + talking-head), researched, on-voice, cost-traced — then **you** publish by hand.
 
@@ -107,7 +107,7 @@ Solo creators need a **production line**, not another chat thread:
 
 ## How the eval gate works
 
-Drafts face a three-tier gate before a human ever sees them: deterministic Tier 0, fast Tier 1 checks, then a cross-family Tier 2 judge with a **24/30** ship threshold. Offline evals cover **E1–E24**. Approving still does not publish — you do.
+Drafts face a three-tier gate before a human ever sees them: deterministic Tier 0, fast Tier 1 checks, then a cross-family Tier 2 judge with a **24/30** ship threshold. Offline evals cover **E1–E24**, plus **E25–E32** owner-approved quality-reject calibration cases (see [evals/README.md](evals/README.md)). Cached offline verdicts prove wiring, not live calibration. Approving still does not publish — you do.
 
 ## What this is not
 

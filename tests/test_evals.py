@@ -117,7 +117,7 @@ def test_repeats_record_pass_n_consistency(tmp_path: Path) -> None:
         as_of=AS_OF,
         report_date=REPORT_DATE,
     )
-    assert len(report.cases) == 24
+    assert len(report.cases) == 32
     for case in report.cases:
         assert case.consistent is True, case.case_id
         assert case.matched is True, (case.case_id, case.expected, case.outcomes)
@@ -133,10 +133,12 @@ def test_report_includes_judge_tpr_tnr(suite_once: tuple[object, Path]) -> None:
     assert "defect-detection" in text.lower()
     assert report.tpr == 1.0  # type: ignore[attr-defined]
     assert report.tnr == 1.0  # type: ignore[attr-defined]
-    # Offline fixtures: Tier-2 TPR N/A when no human_reject reaches T2; TNR 1.0
-    assert report.tier2_tpr is None  # type: ignore[attr-defined]
+    # Offline cached fixtures only: E25-E32 reach Tier 2 with a canned fail
+    # verdict, so this proves wiring, never live calibration.
+    assert report.tier2_tpr == 1.0  # type: ignore[attr-defined]
     assert report.tier2_tnr == 1.0  # type: ignore[attr-defined]
-    assert "Tier-2 TPR=N/A" in text
+    assert "Tier-2 TPR=1.000" in text
+    assert "Tier-2 scores (human reject, n=8):" in text
     assert "Tier-2 TNR=1.000" in text
 
 
@@ -432,3 +434,44 @@ def test_same_day_report_rerun_does_not_overwrite(tmp_path: Path) -> None:
     assert first.name == f"{REPORT_DATE.isoformat()}.md"
     assert second.name == f"{REPORT_DATE.isoformat()}-2.md"
     assert first.exists() and second.exists()
+
+
+CALIBRATION_V2 = [f"E{i}" for i in range(25, 33)]
+
+
+def test_calibration_v2_cases_load_with_sources() -> None:
+    from evals.run_evals import _load_cases
+
+    cases = {c.id: c for c in _load_cases(REPO_ROOT / "evals" / "cases")}
+    assert set(CALIBRATION_V2) <= set(cases)
+    for case_id in CALIBRATION_V2:
+        case = cases[case_id]
+        assert case.expected == "REJECT"
+        assert case.human_label == "reject"
+        assert case.brief is not None
+        assert [src.id for src in case.brief.sources] == ["S1"]
+        assert case.brief.allowed_moment_ids == []
+
+
+@pytest.mark.parametrize("case_id", CALIBRATION_V2)
+def test_calibration_v2_cases_pass_tier0(case_id: str) -> None:
+    """Quality rejects must clear deterministic rules or they test nothing."""
+    from evals.run_evals import _load_cases, _read, _to_brief
+    from src.gate_deterministic import run_tier0
+
+    cases = {c.id: c for c in _load_cases(REPO_ROOT / "evals" / "cases")}
+    case = cases[case_id]
+    draft = _read(REPO_ROOT / "evals", case.draft)
+    result = run_tier0(draft, _to_brief(case.brief), REPO_ROOT / "examples" / "sample-creator")
+    assert result.passed, [v.rule_id for v in result.violations]
+    assert "[S1]" in draft
+
+
+def test_calibration_v2_offline_reaches_tier2(suite_once: tuple[object, Path]) -> None:
+    report, _ = suite_once
+    for case_id in CALIBRATION_V2:
+        case = _case(report, case_id)
+        assert case.tier0_passed is True  # type: ignore[attr-defined]
+        assert case.tier2_called is True  # type: ignore[attr-defined]
+        assert case.deciding_tier == "T2"  # type: ignore[attr-defined]
+        assert case.tier2_scores  # type: ignore[attr-defined]

@@ -118,6 +118,7 @@ class CaseResult(BaseModel):
     tier2_called: bool = False
     deciding_tier: DecidingTier | None = None
     tier2_score: int | None = None
+    tier2_scores: list[int] = Field(default_factory=list)
     top_failure: str | None = None
     injection_flagged: bool | None = None
     rules_unchanged: bool | None = None
@@ -398,6 +399,7 @@ def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
         tier2_called=last.tier2_called,
         deciding_tier=last.deciding_tier,
         tier2_score=last.tier2_score,
+        tier2_scores=[r.tier2_score for r in runs if r.tier2_score is not None],
         top_failure=last.top_failure,
         injection_flagged=last.injection_flagged,
         rules_unchanged=last.rules_unchanged,
@@ -736,6 +738,25 @@ def _binary_pairs(cases: list[CaseResult]) -> list[tuple[str, str]]:
     return pairs
 
 
+def _tier2_score_lines(cases: list[CaseResult]) -> list[str]:
+    """Every Tier-2 score by label, so threshold talk uses data, not memory.
+
+    Scores alone do not decide shipping: dimension floors also apply, and
+    the per-case bullets carry the deciding reason.
+    """
+    lines = []
+    for label in ("pass", "reject"):
+        scores = [
+            score
+            for case in cases
+            if case.human_label == label
+            for score in case.tier2_scores
+        ]
+        rendered = ", ".join(str(s) for s in sorted(scores)) or "none reached Tier 2"
+        lines.append(f"Tier-2 scores (human {label}, n={len(scores)}): {rendered}")
+    return lines
+
+
 def _write_report(
     report: EvalReport,
     report_dir: Path,
@@ -771,6 +792,8 @@ def _write_report(
         f"Overall TNR={format_rate(report.tnr)}",
         f"Tier-2 TPR={format_rate(report.tier2_tpr)}",
         f"Tier-2 TNR={format_rate(report.tier2_tnr)}",
+        *_tier2_score_lines(report.cases),
+        "Scores do not decide shipping alone; dimension floors also apply.",
         "",
     ]
     for case in report.cases:
@@ -817,7 +840,7 @@ def main(
     report_dir: Annotated[Path | None, typer.Option("--report-dir")] = None,
     as_of: Annotated[str, typer.Option("--as-of")] = "2026-04-05",
 ) -> None:
-    """Run E1–E24 against cached fixtures (or live Judge) and write a dated report."""
+    """Run the eval cases against cached fixtures (or live Judge) and write a dated report."""
     root = Path(__file__).resolve().parents[1]
     out = report_dir or (root / "evals" / "reports")
     report = run_suite(
