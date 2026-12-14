@@ -165,7 +165,7 @@ def run_tier2(
         "Default floor is 3 for each dimension (passed_floor=true iff score >= 3). "
         "ship_threshold is 24. Set passed=true only if total_score >= 24 "
         "AND every dimension passed_floor. "
-        "Include actionable_revisions and a short summary.\n\n"
+        "Include every required field, including actionable_revisions and a non-empty summary.\n\n"
         "Scoring anchors (use consistently):\n"
         "- 5/5: Exceptional, sharp, zero friction.\n"
         "- 4/5: Solid, publishable, clearly satisfies the dimension "

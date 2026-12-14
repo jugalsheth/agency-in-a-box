@@ -375,6 +375,35 @@ def test_json_validate_failed_retries_then_falls_back(tmp_path: Path) -> None:
     assert calls[-1] == fallback
 
 
+def test_litellm_stripped_json_schema_error_retries_then_recovers(tmp_path: Path) -> None:
+    """Live 2026-12-14: LiteLLM dropped Groq's code, leaving only the message."""
+    calls: list[str] = []
+
+    def completion_fn(**kwargs: Any) -> Any:
+        calls.append(kwargs["model"])
+        if len(calls) == 1:
+            raise BadRequestError(
+                message=(
+                    "GroqException - Generated JSON does not match the expected "
+                    "schema. Please adjust your prompt. See 'failed_generation' "
+                    "for more details. Error: jsonschema: '' does not validate "
+                    "with /required: missing properties: 'summary'"
+                ),
+                model=kwargs["model"],
+                llm_provider="groq",
+            )
+        return _fake_response('{"reply": "recovered"}')
+
+    client = _make_client(tmp_path, completion_fn=completion_fn)
+    result = client.complete(
+        "curator",
+        [{"role": "user", "content": "judge"}],
+        response_format=SmokeSchema,
+    )
+    assert result.parsed is not None
+    assert calls == ["gemini/test-primary", "gemini/test-primary"]
+
+
 def test_structured_output_retries_once_on_validation_error(tmp_path: Path) -> None:
     calls: list[str] = []
 

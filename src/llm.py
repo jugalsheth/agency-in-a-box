@@ -44,8 +44,23 @@ def model_has_litellm_price(model: str) -> bool:
 
 
 def _is_json_validate_failed(exc: BaseException) -> bool:
-    """Groq returns 400 json_validate_failed when reasoning burns max_tokens."""
-    return isinstance(exc, BadRequestError) and "json_validate_failed" in str(exc).lower()
+    """Groq structured-output 400s are stochastic; retry, then fall back.
+
+    LiteLLM may strip Groq's ``json_validate_failed`` code and leave only the
+    human-readable schema message (observed live 2026-12-14: a judge verdict
+    missing ``summary``), so match both forms.
+    """
+    if not isinstance(exc, BadRequestError):
+        return False
+    message = str(exc).lower()
+    return any(
+        marker in message
+        for marker in (
+            "json_validate_failed",
+            "generated json does not match the expected schema",
+            "failed to validate json",
+        )
+    )
 
 
 def _is_retryable(exc: BaseException) -> bool:
