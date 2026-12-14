@@ -14,6 +14,7 @@ from src.formats import (
     load_formats_enabled,
 )
 from src.persist import atomic_write_text
+from src.runtime_paths import resource_root
 
 
 ReasoningEffort = Literal["minimal", "low", "medium", "high"]
@@ -60,7 +61,7 @@ class AppConfig(BaseModel):
 
 
 def _default_repo_root() -> Path:
-    return Path(__file__).resolve().parents[1]
+    return resource_root()
 
 
 def _provider_family(model: str) -> str:

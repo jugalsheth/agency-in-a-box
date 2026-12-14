@@ -65,7 +65,7 @@ from src.trace import TraceLedger, TraceRecord
 app = FastAPI(title="agency-in-a-box")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[os.environ.get("AGENCY_STUDIO_ORIGIN", "http://localhost:3000")],
     allow_methods=["*"],
     allow_headers=["*"],
 )

@@ -14,9 +14,9 @@ Not a chatbot, not a hosted multi-user product, not a social publisher.
 | --- | --- | --- |
 | Core + CLI | `src/`, `agency` | Loop, gates, pack, memory, outcomes, demo |
 | Local API | `api/` | FastAPI, localhost only, **no auth** |
-| Studio | `web/` | Next.js manuscript-first UI over the same API |
+| Studio | `web/` | Clone-only Next.js UI; `agency studio` boots it with the API |
 | Sample brands | `examples/sample-*` | Fictional; safe to ship |
-| Zero-key demo | `examples/demo/` | Recorded LLM replay + `agency demo` / `POST /demo` |
+| Zero-key demo | `examples/demo/` | Recorded replay; wheel force-includes config + fictional samples for `uvx` |
 | Private brands | `$AGENCY_PRIVATE_DIR/profiles/<slug>/` | Outside the repo |
 
 ## Hard invariants (still enforced)
@@ -54,7 +54,7 @@ agency run / POST /runs / agency demo
    optional outcomes (metrics CSV / Studio) → hooks telemetry
 ```
 
-Demo mode swaps only the model client for `ReplayClient` (`src/replay.py`). Loop, gates, pack, render, and export are real.
+Demo mode swaps only the model client for `ReplayClient` (`src/replay.py`). Loop, gates, pack, render, and export are real. Installed demos read bundled resources and write `./runs/`; clone demos write repo `runs/`.
 
 ## Pack formats (core)
 

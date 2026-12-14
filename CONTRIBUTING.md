@@ -15,11 +15,11 @@ uv run pytest
 **Studio (optional UI)** — Node 22 (see `web/.nvmrc`):
 
 ```bash
-uv run uvicorn api.main:app --reload --port 8000   # terminal A
-cd web && npm ci && npm run dev                    # terminal B → http://localhost:3000
+cd web && npm ci && cd ..   # one time
+uv run agency studio        # http://localhost:3000; Ctrl-C stops API + web
 ```
 
-CORS allows `http://localhost:3000` only. Do not expose the API without auth.
+CORS allows the configured Studio localhost origin only (default `http://localhost:3000`). Do not expose the API without auth.
 
 ## TDD
 

@@ -31,6 +31,7 @@ from src.persist import atomic_write_text
 from src.profile_init import ProfileSpec, resolve_private_base, scaffold_profile
 from src.publish_check import HashMismatchError, current_rule_commit_sha, verify_hash
 from src.review import apply_review
+from src.runtime_paths import demo_runs_dir, is_checkout, resource_root
 from src.schemas import (
     FeedbackSummary,
     MemoryLookupResult,
@@ -64,7 +65,7 @@ def main() -> None:
 
 
 def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[1]
+    return resource_root()
 
 
 @app.command("demo")
@@ -81,9 +82,14 @@ def demo_cmd(
 
     root = _repo_root()
     if refresh:
+        if not is_checkout(root):
+            console.print("[red]--refresh-catalog is clone-only[/red]")
+            raise typer.Exit(code=2)
         path = refresh_catalog(root)
         console.print(f"[dim]refreshed catalog[/dim] {path}")
-    result = run_demo(repo_root=root, formats=list(CORE_FORMATS))
+    result = run_demo(
+        repo_root=root, runs_dir=demo_runs_dir(root), formats=list(CORE_FORMATS)
+    )
     console.print(f"[bold]{result['banner']}[/bold]")
     surfaces = ",".join(list(result["surfaces"] or []))  # type: ignore[arg-type]
     console.print(
@@ -100,6 +106,28 @@ def demo_cmd(
         console.print("[red]demo spent money — fixture drift[/red]")
         raise typer.Exit(code=1)
 
+
+@app.command("studio")
+def studio_cmd(
+    api_port: int = typer.Option(8000, "--api-port"),
+    web_port: int = typer.Option(3000, "--web-port"),
+) -> None:
+    """Boot the localhost API + Studio from a clone (Ctrl-C stops both)."""
+    from src.studio import StudioError, build_studio_plan, run_studio
+
+    try:
+        plan = build_studio_plan(
+            _repo_root(), api_port=api_port, web_port=web_port
+        )
+    except StudioError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=2) from exc
+    console.print(f"Studio: {plan.web_url}")
+    console.print(f"API:    {plan.api_url} (no auth; localhost only)")
+    console.print("Press Ctrl-C to stop both.")
+    code = run_studio(plan)
+    if code:
+        raise typer.Exit(code=code)
 
 @app.command()
 def smoke(role: str = "curator") -> None:

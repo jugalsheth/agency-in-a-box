@@ -64,6 +64,16 @@ each per repeat, so expect roughly a few cents per repeat and on the order
 of ten cents total — not an exact promise. Provider pricing, retries, and
 fallbacks move the real number, which the report records.
 
+### Result
+
+`reports/2026-12-14-3.md`: pass^3 **0.906 (29/32 consistent matches)**,
+overall TPR **1.000**, TNR **0.708**, Tier-2 TPR **1.000**, Tier-2 TNR
+**0.708**, **$0.090764**. Actual models were Gemini 3.1 Flash-Lite (Tier 1)
+and Groq gpt-oss-120b (Tier 2). Human-pass Tier-2 scores were 21–27;
+human-reject scores were 11–20. The distributions did not overlap, but 7 of
+24 good draws fell below the unchanged 24/30 threshold. A one-point gap in
+this small synthetic suite does not justify lowering it.
+
 ## Limitations
 
 - Small synthetic suite, one fictional profile, one source fact. It tests

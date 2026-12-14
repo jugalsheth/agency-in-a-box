@@ -47,13 +47,18 @@ def ensure_demo_fixtures(repo_root: Path) -> Path:
         }
         if not required.issubset(by_role):
             write_demo_catalog(catalog_path, source_url=url, source_sha=sha)
-    # Mirror source blob for humans inspecting the demo pack.
-    (root / "source.txt").write_text(blob + "\n", encoding="utf-8")
-    (root / "README.md").write_text(
-        f"# Demo fixtures\n\n{DEMO_BANNER}\n\n"
-        "Recorded model responses for `agency demo`. No API keys required.\n",
-        encoding="utf-8",
-    )
+    # Mirror source blob for humans inspecting the demo pack. Bundled wheel
+    # resources already match, so an installed demo never writes there.
+    mirrors = {
+        root / "source.txt": blob + "\n",
+        root / "README.md": (
+            f"# Demo fixtures\n\n{DEMO_BANNER}\n\n"
+            "Recorded model responses for `agency demo`. No API keys required.\n"
+        ),
+    }
+    for path, text in mirrors.items():
+        if not path.is_file() or path.read_text(encoding="utf-8") != text:
+            path.write_text(text, encoding="utf-8")
     return catalog_path
 
 

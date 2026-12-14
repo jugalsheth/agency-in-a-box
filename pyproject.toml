@@ -1,6 +1,6 @@
 [project]
 name = "agency-in-a-box"
-version = "0.2.0"
+version = "0.3.0"
 description = "Provider-agnostic, eval-tested, human-gated personal AI content agency harness"
 readme = "README.md"
 authors = [
@@ -29,6 +29,15 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src"]
+
+# The zero-clone demo needs the same config and fictional sample/demo files
+# as a checkout. Force-include maps the source-of-truth files into the wheel;
+# Studio (api/ + web/) intentionally remains clone-only.
+[tool.hatch.build.targets.wheel.force-include]
+"config.yaml" = "src/_resources/config.yaml"
+"examples/demo" = "src/_resources/examples/demo"
+"examples/sample-creator" = "src/_resources/examples/sample-creator"
+"examples/sample-tech-educator" = "src/_resources/examples/sample-tech-educator"
 
 [dependency-groups]
 dev = [
