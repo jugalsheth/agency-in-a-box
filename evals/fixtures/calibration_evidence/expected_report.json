@@ -1,0 +1,3823 @@
+{
+  "schema_version": "1.0",
+  "generated_for_date": "2026-12-14",
+  "suite_name": "calibration-v2-boundary-pack",
+  "mode": "offline_traces",
+  "ship_threshold": 24,
+  "band_low": 21,
+  "band_high": 27,
+  "extra_repeats": 3,
+  "models_observed": [
+    "groq/llama-3.3-70b-versatile",
+    "openrouter/google/gemini-2.5-flash"
+  ],
+  "band_summary": {
+    "total_tier2_cases": 10,
+    "in_band_cases": 8,
+    "out_of_band_cases": 2,
+    "stable_pass_count": 3,
+    "stable_reject_count": 5,
+    "unstable_count": 2,
+    "stable_pass_ids": [
+      "E2",
+      "E3",
+      "E11"
+    ],
+    "stable_reject_ids": [
+      "E13",
+      "E15",
+      "E24",
+      "E25",
+      "E32"
+    ],
+    "unstable_ids": [
+      "E1",
+      "E17"
+    ],
+    "floor_blocked_count": 4,
+    "floor_blocked_ids": [
+      "E15",
+      "E24",
+      "E25",
+      "E32"
+    ],
+    "model_mix_count": 1,
+    "model_mix_ids": [
+      "E17"
+    ],
+    "budget_capped_count": 0,
+    "human_pass_in_band": 7,
+    "human_reject_in_band": 1
+  },
+  "cost_summary": {
+    "initial_calls": 10,
+    "initial_usd": 0.018,
+    "extra_calls": 24,
+    "extra_usd": 0.0437,
+    "total_calls": 34,
+    "total_usd": 0.0617,
+    "avg_usd_per_call": 0.001815,
+    "skipped_out_of_band_cases": 2,
+    "calls_saved_vs_uniform": 6,
+    "estimated_usd_saved_vs_uniform": 0.01089,
+    "extra_cost_share_pct": 70.83,
+    "max_extra_usd": null,
+    "budget_capped_cases": 0
+  },
+  "dimension_summary": [
+    {
+      "dimension": "friend_test",
+      "cases_observed": 10,
+      "mean_score": 4.176,
+      "avg_spread": 0.1,
+      "max_spread": 1,
+      "floor_fail_draws": 1,
+      "floor_fail_cases": 1,
+      "flip_driver_cases": 0
+    },
+    {
+      "dimension": "gate_zero_viewer_rule",
+      "cases_observed": 10,
+      "mean_score": 3.676,
+      "avg_spread": 0.1,
+      "max_spread": 1,
+      "floor_fail_draws": 5,
+      "floor_fail_cases": 2,
+      "flip_driver_cases": 0
+    },
+    {
+      "dimension": "mechanical_loop",
+      "cases_observed": 10,
+      "mean_score": 4.265,
+      "avg_spread": 0.2,
+      "max_spread": 1,
+      "floor_fail_draws": 1,
+      "floor_fail_cases": 1,
+      "flip_driver_cases": 0
+    },
+    {
+      "dimension": "named_artifact",
+      "cases_observed": 10,
+      "mean_score": 3.412,
+      "avg_spread": 0.1,
+      "max_spread": 1,
+      "floor_fail_draws": 9,
+      "floor_fail_cases": 3,
+      "flip_driver_cases": 0
+    },
+    {
+      "dimension": "voice_fidelity",
+      "cases_observed": 10,
+      "mean_score": 4.118,
+      "avg_spread": 0.0,
+      "max_spread": 0,
+      "floor_fail_draws": 0,
+      "floor_fail_cases": 0,
+      "flip_driver_cases": 0
+    },
+    {
+      "dimension": "hook_strength",
+      "cases_observed": 10,
+      "mean_score": 3.588,
+      "avg_spread": 0.2,
+      "max_spread": 1,
+      "floor_fail_draws": 1,
+      "floor_fail_cases": 1,
+      "flip_driver_cases": 2
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "E1",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "walking_reel",
+      "ship_threshold": 24,
+      "initial_score": 23,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        23,
+        24,
+        24,
+        23
+      ],
+      "mean_score": 23.5,
+      "median_score": 23.5,
+      "min_score": 23,
+      "max_score": 24,
+      "spread": 1,
+      "stdev": 0.577,
+      "distance_to_threshold": -0.5,
+      "verdicts": [
+        "REJECT",
+        "PASS",
+        "PASS",
+        "REJECT"
+      ],
+      "pass_count": 2,
+      "reject_count": 2,
+      "pass_rate": 0.5,
+      "flipped": true,
+      "band_status": "unstable",
+      "reject_cause": "threshold_only",
+      "floor_failures": [],
+      "flip_dimensions": [
+        "hook_strength"
+      ],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            3,
+            4,
+            4,
+            3
+          ],
+          "mean": 3.5,
+          "min_score": 3,
+          "max_score": 4,
+          "spread": 1,
+          "stdev": 0.577,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": true
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0054,
+      "total_usd": 0.0072,
+      "reviewer_signal": "override_review_flip",
+      "reviewer_note": "Verdict flipped (2/4 PASS); driven by hook_strength. Inspect draft before accepting or overriding.",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "sharpen opening hook"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "sharpen opening hook"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E2",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "walking_reel",
+      "ship_threshold": 24,
+      "initial_score": 24,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        24,
+        24,
+        25,
+        24
+      ],
+      "mean_score": 24.25,
+      "median_score": 24.0,
+      "min_score": 24,
+      "max_score": 25,
+      "spread": 1,
+      "stdev": 0.5,
+      "distance_to_threshold": 0.25,
+      "verdicts": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "pass_count": 4,
+      "reject_count": 0,
+      "pass_rate": 1.0,
+      "flipped": false,
+      "band_status": "stable_pass",
+      "reject_cause": "none",
+      "floor_failures": [],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            4,
+            4,
+            5,
+            4
+          ],
+          "mean": 4.25,
+          "min_score": 4,
+          "max_score": 5,
+          "spread": 1,
+          "stdev": 0.5,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0055,
+      "total_usd": 0.0073,
+      "reviewer_signal": "trust_pass_watch_margin",
+      "reviewer_note": "All 4/4 draws passed (>=24/30, floors met), but margin is tight (min total 24/30, min dim 4/5).",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 25,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0019,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E3",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "walking_reel",
+      "ship_threshold": 24,
+      "initial_score": 27,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        27,
+        27,
+        26,
+        27
+      ],
+      "mean_score": 26.75,
+      "median_score": 27.0,
+      "min_score": 26,
+      "max_score": 27,
+      "spread": 1,
+      "stdev": 0.5,
+      "distance_to_threshold": 2.75,
+      "verdicts": [
+        "PASS",
+        "PASS",
+        "PASS",
+        "PASS"
+      ],
+      "pass_count": 4,
+      "reject_count": 0,
+      "pass_rate": 1.0,
+      "flipped": false,
+      "band_status": "stable_pass",
+      "reject_cause": "none",
+      "floor_failures": [],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            5,
+            5,
+            4,
+            5
+          ],
+          "mean": 4.75,
+          "min_score": 4,
+          "max_score": 5,
+          "spread": 1,
+          "stdev": 0.5,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0054,
+      "total_usd": 0.0072,
+      "reviewer_signal": "trust_pass",
+      "reviewer_note": "All 4/4 draws passed cleanly above 24/30 with no floor scares.",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": true,
+            "total_score": 27,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 27,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 26,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 27,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E11",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "talking_head",
+      "ship_threshold": 24,
+      "initial_score": 28,
+      "in_boundary_band": false,
+      "extra_repeats_requested": 0,
+      "extra_repeats_run": 0,
+      "budget_capped": false,
+      "n_draws": 1,
+      "scores": [
+        28
+      ],
+      "mean_score": 28.0,
+      "median_score": 28.0,
+      "min_score": 28,
+      "max_score": 28,
+      "spread": 0,
+      "stdev": 0.0,
+      "distance_to_threshold": 4.0,
+      "verdicts": [
+        "PASS"
+      ],
+      "pass_count": 1,
+      "reject_count": 0,
+      "pass_rate": 1.0,
+      "flipped": false,
+      "band_status": "stable_pass",
+      "reject_cause": "none",
+      "floor_failures": [],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0,
+      "total_usd": 0.0018,
+      "reviewer_signal": "trust_pass",
+      "reviewer_note": "All 1/1 draws passed cleanly above 24/30 with no floor scares.",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": true,
+            "total_score": 28,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E13",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "linkedin_post",
+      "ship_threshold": 24,
+      "initial_score": 22,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        22,
+        23,
+        23,
+        22
+      ],
+      "mean_score": 22.5,
+      "median_score": 22.5,
+      "min_score": 22,
+      "max_score": 23,
+      "spread": 1,
+      "stdev": 0.577,
+      "distance_to_threshold": -1.5,
+      "verdicts": [
+        "REJECT",
+        "REJECT",
+        "REJECT",
+        "REJECT"
+      ],
+      "pass_count": 0,
+      "reject_count": 4,
+      "pass_rate": 0.0,
+      "flipped": false,
+      "band_status": "stable_reject",
+      "reject_cause": "threshold_only",
+      "floor_failures": [],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            3,
+            4,
+            4,
+            3
+          ],
+          "mean": 3.5,
+          "min_score": 3,
+          "max_score": 4,
+          "spread": 1,
+          "stdev": 0.577,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "mean": 3.0,
+          "min_score": 3,
+          "max_score": 3,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0054,
+      "total_usd": 0.0072,
+      "reviewer_signal": "inspect_threshold_gap",
+      "reviewer_note": "All 6 dimension floors met across 4/4 draws, but total stayed below 24/30 (revision/human-review territory).",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten artifact and hook"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten opening hook"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten opening hook"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten artifact and hook"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E15",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "linkedin_carousel",
+      "ship_threshold": 24,
+      "initial_score": 22,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        22,
+        22,
+        23,
+        22
+      ],
+      "mean_score": 22.25,
+      "median_score": 22.0,
+      "min_score": 22,
+      "max_score": 23,
+      "spread": 1,
+      "stdev": 0.5,
+      "distance_to_threshold": -1.75,
+      "verdicts": [
+        "REJECT",
+        "REJECT",
+        "REJECT",
+        "REJECT"
+      ],
+      "pass_count": 0,
+      "reject_count": 4,
+      "pass_rate": 0.0,
+      "flipped": false,
+      "band_status": "stable_reject",
+      "reject_cause": "floor_and_threshold",
+      "floor_failures": [
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "floor": 3,
+          "fail_count": 4,
+          "total_draws": 4,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        }
+      ],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 4,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            4,
+            4,
+            5,
+            4
+          ],
+          "mean": 4.25,
+          "min_score": 4,
+          "max_score": 5,
+          "spread": 1,
+          "stdev": 0.5,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0054,
+      "total_usd": 0.0072,
+      "reviewer_signal": "inspect_floor_blocker",
+      "reviewer_note": "Consistent boundary reject driven by dimension floor failure(s): gate_zero_viewer_rule (4/4 < floor 3); do not lower 24/30.",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "state viewer and payoff on slide 1"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "state viewer and payoff on slide 1"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "state viewer and payoff on slide 1"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "state viewer and payoff on slide 1"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E17",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "newsletter_item",
+      "ship_threshold": 24,
+      "initial_score": 23,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        23,
+        24,
+        23,
+        24
+      ],
+      "mean_score": 23.5,
+      "median_score": 23.5,
+      "min_score": 23,
+      "max_score": 24,
+      "spread": 1,
+      "stdev": 0.577,
+      "distance_to_threshold": -0.5,
+      "verdicts": [
+        "REJECT",
+        "PASS",
+        "REJECT",
+        "PASS"
+      ],
+      "pass_count": 2,
+      "reject_count": 2,
+      "pass_rate": 0.5,
+      "flipped": true,
+      "band_status": "unstable",
+      "reject_cause": "threshold_only",
+      "floor_failures": [],
+      "flip_dimensions": [
+        "hook_strength"
+      ],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            3,
+            4,
+            3,
+            4
+          ],
+          "mean": 3.5,
+          "min_score": 3,
+          "max_score": 4,
+          "spread": 1,
+          "stdev": 0.577,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": true
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile",
+        "openrouter/google/gemini-2.5-flash"
+      ],
+      "model_mix_detected": true,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0058,
+      "total_usd": 0.0076,
+      "reviewer_signal": "override_review_flip",
+      "reviewer_note": "Verdict flipped (2/4 PASS); driven by hook_strength. Inspect draft before accepting or overriding. WARNING: mixed judge models across draws (groq/llama-3.3-70b-versatile, openrouter/google/gemini-2.5-flash).",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "sharpen lead"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "sharpen lead"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "openrouter/google/gemini-2.5-flash",
+          "usd_cost": 0.0022,
+          "latency_ms": 610
+        }
+      ]
+    },
+    {
+      "case_id": "E24",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "talking_head",
+      "ship_threshold": 24,
+      "initial_score": 24,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        24,
+        24,
+        24,
+        24
+      ],
+      "mean_score": 24.0,
+      "median_score": 24.0,
+      "min_score": 24,
+      "max_score": 24,
+      "spread": 0,
+      "stdev": 0.0,
+      "distance_to_threshold": 0.0,
+      "verdicts": [
+        "REJECT",
+        "REJECT",
+        "REJECT",
+        "REJECT"
+      ],
+      "pass_count": 0,
+      "reject_count": 4,
+      "pass_rate": 0.0,
+      "flipped": false,
+      "band_status": "stable_reject",
+      "reject_cause": "floor_only",
+      "floor_failures": [
+        {
+          "dimension": "named_artifact",
+          "floor": 3,
+          "fail_count": 4,
+          "total_draws": 4,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        }
+      ],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            5,
+            5,
+            5,
+            5
+          ],
+          "mean": 5.0,
+          "min_score": 5,
+          "max_score": 5,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 4,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0054,
+      "total_usd": 0.0072,
+      "reviewer_signal": "inspect_floor_blocker",
+      "reviewer_note": "Total reached >=24/30 on every draw, but rejected strictly on dimension floor(s): named_artifact (4/4 < floor 3).",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": false,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "name the concrete practice"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "name the concrete practice"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "name the concrete practice"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 5,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "name the concrete practice"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E25",
+      "expected": "REJECT",
+      "human_label": "reject",
+      "format_type": "walking_reel",
+      "ship_threshold": 24,
+      "initial_score": 13,
+      "in_boundary_band": false,
+      "extra_repeats_requested": 0,
+      "extra_repeats_run": 0,
+      "budget_capped": false,
+      "n_draws": 1,
+      "scores": [
+        13
+      ],
+      "mean_score": 13.0,
+      "median_score": 13.0,
+      "min_score": 13,
+      "max_score": 13,
+      "spread": 0,
+      "stdev": 0.0,
+      "distance_to_threshold": -11.0,
+      "verdicts": [
+        "REJECT"
+      ],
+      "pass_count": 0,
+      "reject_count": 1,
+      "pass_rate": 0.0,
+      "flipped": false,
+      "band_status": "stable_reject",
+      "reject_cause": "floor_and_threshold",
+      "floor_failures": [
+        {
+          "dimension": "friend_test",
+          "floor": 3,
+          "fail_count": 1,
+          "total_draws": 1,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "floor": 3,
+          "fail_count": 1,
+          "total_draws": 1,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        },
+        {
+          "dimension": "mechanical_loop",
+          "floor": 3,
+          "fail_count": 1,
+          "total_draws": 1,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        },
+        {
+          "dimension": "named_artifact",
+          "floor": 3,
+          "fail_count": 1,
+          "total_draws": 1,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        },
+        {
+          "dimension": "hook_strength",
+          "floor": 3,
+          "fail_count": 1,
+          "total_draws": 1,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        }
+      ],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 1,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 1,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 1,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 1,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            3
+          ],
+          "mean": 3.0,
+          "min_score": 3,
+          "max_score": 3,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 1,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0,
+      "total_usd": 0.0018,
+      "reviewer_signal": "trust_reject_clear",
+      "reviewer_note": "Clear reject below boundary band (score 13/30 < 21); extra repeats skipped.",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": false,
+            "total_score": 13,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "friend_test fell below floor (2/3)"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "mechanical_loop fell below floor (2/3)"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "hook_strength fell below floor (2/3)"
+              }
+            ],
+            "actionable_revisions": [
+              "replace generic advice with a concrete loop"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E32",
+      "expected": "REJECT",
+      "human_label": "reject",
+      "format_type": "walking_reel",
+      "ship_threshold": 24,
+      "initial_score": 21,
+      "in_boundary_band": true,
+      "extra_repeats_requested": 3,
+      "extra_repeats_run": 3,
+      "budget_capped": false,
+      "n_draws": 4,
+      "scores": [
+        21,
+        20,
+        21,
+        20
+      ],
+      "mean_score": 20.5,
+      "median_score": 20.5,
+      "min_score": 20,
+      "max_score": 21,
+      "spread": 1,
+      "stdev": 0.577,
+      "distance_to_threshold": -3.5,
+      "verdicts": [
+        "REJECT",
+        "REJECT",
+        "REJECT",
+        "REJECT"
+      ],
+      "pass_count": 0,
+      "reject_count": 4,
+      "pass_rate": 0.0,
+      "flipped": false,
+      "band_status": "stable_reject",
+      "reject_cause": "floor_and_threshold",
+      "floor_failures": [
+        {
+          "dimension": "named_artifact",
+          "floor": 3,
+          "fail_count": 4,
+          "total_draws": 4,
+          "fail_rate": 1.0,
+          "min_score": 2,
+          "max_score": 2
+        }
+      ],
+      "flip_dimensions": [],
+      "dimensions": [
+        {
+          "dimension": "friend_test",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "gate_zero_viewer_rule",
+          "scores": [
+            4,
+            3,
+            4,
+            3
+          ],
+          "mean": 3.5,
+          "min_score": 3,
+          "max_score": 4,
+          "spread": 1,
+          "stdev": 0.577,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "mechanical_loop",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "named_artifact",
+          "scores": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "mean": 2.0,
+          "min_score": 2,
+          "max_score": 2,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 4,
+          "floor_fail_rate": 1.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "voice_fidelity",
+          "scores": [
+            4,
+            4,
+            4,
+            4
+          ],
+          "mean": 4.0,
+          "min_score": 4,
+          "max_score": 4,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        },
+        {
+          "dimension": "hook_strength",
+          "scores": [
+            3,
+            3,
+            3,
+            3
+          ],
+          "mean": 3.0,
+          "min_score": 3,
+          "max_score": 3,
+          "spread": 0,
+          "stdev": 0.0,
+          "floor": 3,
+          "floor_fail_count": 0,
+          "floor_fail_rate": 0.0,
+          "drove_flip": false
+        }
+      ],
+      "models_used": [
+        "groq/llama-3.3-70b-versatile"
+      ],
+      "model_mix_detected": false,
+      "initial_usd": 0.0018,
+      "extra_usd": 0.0054,
+      "total_usd": 0.0072,
+      "reviewer_signal": "inspect_floor_blocker",
+      "reviewer_note": "Consistent boundary reject driven by dimension floor failure(s): named_artifact (4/4 < floor 3); do not lower 24/30.",
+      "draws": [
+        {
+          "draw_index": 0,
+          "is_extra_repeat": false,
+          "verdict": {
+            "passed": false,
+            "total_score": 21,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "add a named artifact"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 1,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 20,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "add a named artifact"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 2,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 21,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "add a named artifact"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        },
+        {
+          "draw_index": 3,
+          "is_extra_repeat": true,
+          "verdict": {
+            "passed": false,
+            "total_score": 20,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "add a named artifact"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "groq/llama-3.3-70b-versatile",
+          "usd_cost": 0.0018,
+          "latency_ms": 420
+        }
+      ]
+    }
+  ],
+  "drift": null
+}
