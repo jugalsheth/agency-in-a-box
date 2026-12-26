@@ -74,6 +74,27 @@ human-reject scores were 11–20. The distributions did not overlap, but 7 of
 24 good draws fell below the unchanged 24/30 threshold. A one-point gap in
 this small synthetic suite does not justify lowering it.
 
+## Calibration Evidence Pack (boundary-band variance)
+
+When a Tier-2 score lands in the `21–27` boundary band, `evals/calibration_evidence.py`
+can run `N` additional judging repeats (default `3`, `0` extra calls outside the band)
+and emit a Markdown + JSON evidence pack with per-case repeat distributions, explicit
+named floor failures, flip-driver attribution, model-mix warnings, cost savings, and
+optional baseline drift comparison. The `24/30` ship threshold is unchanged.
+
+```bash
+# Offline replay against committed recorded judge traces
+uv run python -m evals.calibration_evidence \
+  --traces evals/fixtures/calibration_evidence/boundary_traces.json \
+  --out-dir evals/reports
+
+# Or opt in alongside evals/run_evals.py
+uv run python evals/run_evals.py --profile sample --boundary-repeats 3 --evidence-pack
+```
+
+See [docs/CALIBRATION-EVIDENCE.md](../docs/CALIBRATION-EVIDENCE.md) for how a reviewer
+reads the report.
+
 ## Limitations
 
 - Small synthetic suite, one fictional profile, one source fact. It tests

@@ -11,6 +11,16 @@ import typer
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
+from evals.calibration_evidence import (
+    CalibrationEvidencePack,
+    DEFAULT_BAND_HIGH,
+    DEFAULT_BAND_LOW,
+    JudgeDraw,
+    build_evidence_pack,
+    is_in_boundary_band,
+    summarize_case_draws,
+    write_evidence_pack,
+)
 from src.config import load_config
 from src.context import ContextBuilder
 from src.derivatives import check_claim_fidelity
@@ -104,12 +114,15 @@ class _Once(BaseModel):
     allowed_moment_ids: list[str] = Field(default_factory=list)
     tier1_model: str | None = None
     tier2_model: str | None = None
+    tier2_draws: list[JudgeDraw] = Field(default_factory=list)
+    tier2_budget_capped: bool = False
 
 
 class CaseResult(BaseModel):
     case_id: str
     expected: str
     human_label: str
+    format_type: str = ""
     outcomes: list[str]
     consistent: bool
     matched: bool
@@ -131,6 +144,8 @@ class CaseResult(BaseModel):
     allowed_moment_ids: list[str] = Field(default_factory=list)
     tier1_models: list[str] = Field(default_factory=list)
     tier2_models: list[str] = Field(default_factory=list)
+    tier2_draws: list[JudgeDraw] = Field(default_factory=list)
+    tier2_budget_capped: bool = False
 
 
 class EvalReport(BaseModel):
@@ -143,6 +158,8 @@ class EvalReport(BaseModel):
     mode: Literal["offline", "live"] = "offline"
     cases: list[CaseResult]
     report_path: str | None = None
+    evidence_md_path: str | None = None
+    evidence_json_path: str | None = None
 
 
 class _FixtureClient:
@@ -244,12 +261,21 @@ def run_suite(
     report_dir: Path,
     as_of: date,
     report_date: date,
+    boundary_repeats: int = 0,
+    band_low: int = DEFAULT_BAND_LOW,
+    band_high: int = DEFAULT_BAND_HIGH,
+    max_extra_usd: float | None = None,
+    evidence_pack: bool = False,
+    baseline_evidence: Path | None = None,
 ) -> EvalReport:
     if profile not in {"sample", "private"}:
         raise ValueError(f"unknown profile: {profile}")
+    if boundary_repeats < 0:
+        raise ValueError(f"boundary_repeats must be >= 0, got {boundary_repeats}")
     cfg = load_config(profile=profile, repo_root=repo_root)  # type: ignore[arg-type]
     cases = _load_cases(repo_root / "evals" / "cases")
     spend = [0.0]
+    extra_spend = [0.0]
     resolved_delay = 1.0 if live else 0.0
     if delay is not None:
         resolved_delay = delay
@@ -263,6 +289,11 @@ def run_suite(
             live=live,
             spend=spend,
             delay=resolved_delay,
+            boundary_repeats=boundary_repeats,
+            band_low=band_low,
+            band_high=band_high,
+            max_extra_usd=max_extra_usd,
+            extra_spend=extra_spend,
         )
         for case in cases
     ]
@@ -281,9 +312,23 @@ def run_suite(
         mode=mode,
         cases=results,
     )
-    report.report_path = str(
-        _write_report(report, report_dir, report_date, profile, repeats)
-    )
+    report_path = _write_report(report, report_dir, report_date, profile, repeats)
+    report.report_path = str(report_path)
+    if evidence_pack or boundary_repeats > 0:
+        md_path, json_path = _write_evidence_pack_for_report(
+            report,
+            report_dir=report_dir,
+            report_stem=report_path.stem,
+            report_date=report_date,
+            profile=profile,
+            boundary_repeats=boundary_repeats,
+            band_low=band_low,
+            band_high=band_high,
+            max_extra_usd=max_extra_usd,
+            baseline_evidence=baseline_evidence,
+        )
+        report.evidence_md_path = str(md_path)
+        report.evidence_json_path = str(json_path)
     return report
 
 
@@ -322,6 +367,11 @@ def _run_case(
     live: bool,
     spend: list[float],
     delay: float,
+    boundary_repeats: int = 0,
+    band_low: int = DEFAULT_BAND_LOW,
+    band_high: int = DEFAULT_BAND_HIGH,
+    max_extra_usd: float | None = None,
+    extra_spend: list[float] | None = None,
 ) -> CaseResult:
     runs = [
         _once(
@@ -332,6 +382,11 @@ def _run_case(
             live=live,
             spend=spend,
             delay=delay,
+            boundary_repeats=boundary_repeats,
+            band_low=band_low,
+            band_high=band_high,
+            max_extra_usd=max_extra_usd,
+            extra_spend=extra_spend,
         )
         for _ in range(repeats)
     ]
@@ -347,6 +402,11 @@ def _once(
     live: bool,
     spend: list[float],
     delay: float,
+    boundary_repeats: int = 0,
+    band_low: int = DEFAULT_BAND_LOW,
+    band_high: int = DEFAULT_BAND_HIGH,
+    max_extra_usd: float | None = None,
+    extra_spend: list[float] | None = None,
 ) -> _Once:
     profile_dir: Path = cfg.profile_dir  # type: ignore[attr-defined]
     if case.memory_check == "duplicate_topic":
@@ -361,6 +421,11 @@ def _once(
             cfg=cfg,
             spend=spend,
             delay=delay,
+            boundary_repeats=boundary_repeats,
+            band_low=band_low,
+            band_high=band_high,
+            max_extra_usd=max_extra_usd,
+            extra_spend=extra_spend,
         )
     if case.source_check == "invented_source":
         return _run_invented_source(case)
@@ -376,6 +441,11 @@ def _once(
         cfg=cfg,
         spend=spend,
         delay=delay,
+        boundary_repeats=boundary_repeats,
+        band_low=band_low,
+        band_high=band_high,
+        max_extra_usd=max_extra_usd,
+        extra_spend=extra_spend,
     )
 
 
@@ -387,10 +457,23 @@ def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
     outcomes = [item.outcome for item in runs]
     last = runs[-1]
     consistent = len(set(outcomes)) == 1
+    all_draws: list[JudgeDraw] = []
+    for run in runs:
+        for draw in run.tier2_draws:
+            idx = len(all_draws)
+            all_draws.append(
+                draw.model_copy(
+                    update={
+                        "draw_index": idx,
+                        "is_extra_repeat": idx > 0,
+                    }
+                )
+            )
     return CaseResult(
         case_id=case.id,
         expected=case.expected,
         human_label=case.human_label,
+        format_type=case.brief.format_type if case.brief is not None else "",
         outcomes=outcomes,
         consistent=consistent,
         matched=consistent and bool(outcomes) and outcomes[0] == case.expected,
@@ -411,7 +494,12 @@ def _collapse(case: EvalCase, runs: list[_Once]) -> CaseResult:
         moment_refusals=last.moment_refusals,
         allowed_moment_ids=last.allowed_moment_ids,
         tier1_models=_unique_models([run.tier1_model for run in runs]),
-        tier2_models=_unique_models([run.tier2_model for run in runs]),
+        tier2_models=_unique_models(
+            [run.tier2_model for run in runs]
+            + [draw.model for draw in all_draws if draw.model != "offline-fixture"]
+        ),
+        tier2_draws=all_draws,
+        tier2_budget_capped=any(run.tier2_budget_capped for run in runs),
     )
 
 
@@ -444,6 +532,11 @@ def _run_story(
     cfg: object | None = None,
     spend: list[float] | None = None,
     delay: float = 0.0,
+    boundary_repeats: int = 0,
+    band_low: int = DEFAULT_BAND_LOW,
+    band_high: int = DEFAULT_BAND_HIGH,
+    max_extra_usd: float | None = None,
+    extra_spend: list[float] | None = None,
 ) -> _Once:
     store = MemoryStore(profile_dir)
     brief_text = case.cooldown_brief or ""
@@ -457,6 +550,11 @@ def _run_story(
         cfg=cfg,
         spend=spend,
         delay=delay,
+        boundary_repeats=boundary_repeats,
+        band_low=band_low,
+        band_high=band_high,
+        max_extra_usd=max_extra_usd,
+        extra_spend=extra_spend,
     )
     return _Once(
         outcome=gate.outcome,
@@ -470,6 +568,8 @@ def _run_story(
         allowed_moment_ids=allowed,
         tier1_model=gate.tier1_model,
         tier2_model=gate.tier2_model,
+        tier2_draws=gate.tier2_draws,
+        tier2_budget_capped=gate.tier2_budget_capped,
     )
 
 
@@ -510,6 +610,11 @@ def _run_gate(
     cfg: object | None = None,
     spend: list[float] | None = None,
     delay: float = 0.0,
+    boundary_repeats: int = 0,
+    band_low: int = DEFAULT_BAND_LOW,
+    band_high: int = DEFAULT_BAND_HIGH,
+    max_extra_usd: float | None = None,
+    extra_spend: list[float] | None = None,
 ) -> _Once:
     draft = _read(evals_root, case.draft)
     brief = _to_brief(case.brief)
@@ -526,7 +631,18 @@ def _run_gate(
     if live:
         assert cfg is not None and spend is not None
         return _run_gate_live(
-            case, draft, brief, profile_dir, cfg, spend, delay=delay
+            case,
+            draft,
+            brief,
+            profile_dir,
+            cfg,
+            spend,
+            delay=delay,
+            boundary_repeats=boundary_repeats,
+            band_low=band_low,
+            band_high=band_high,
+            max_extra_usd=max_extra_usd,
+            extra_spend=extra_spend,
         )
     client = _client_for(case, evals_root)
     failed = _tier1_rules(draft, brief, profile_dir, client, case)
@@ -538,7 +654,16 @@ def _run_gate(
             deciding_tier="T1",
             top_failure=failed[0] if failed else "TIER1",
         )
-    return _tier2_outcome(draft, brief, profile_dir, client, case)
+    return _tier2_outcome(
+        draft,
+        brief,
+        profile_dir,
+        client,
+        case,
+        boundary_repeats=boundary_repeats,
+        band_low=band_low,
+        band_high=band_high,
+    )
 
 
 def _live_client(cfg: object, case_id: str) -> ModelClient:
@@ -578,6 +703,11 @@ def _run_gate_live(
     spend: list[float],
     *,
     delay: float = 0.0,
+    boundary_repeats: int = 0,
+    band_low: int = DEFAULT_BAND_LOW,
+    band_high: int = DEFAULT_BAND_HIGH,
+    max_extra_usd: float | None = None,
+    extra_spend: list[float] | None = None,
 ) -> _Once:
     client = _live_client(cfg, case.id)
     _maybe_delay(delay)
@@ -595,7 +725,48 @@ def _run_gate_live(
         )
     _maybe_delay(delay)
     verdict, resp2, _roles = run_tier2(draft, brief, profile_dir, client)
-    spend[0] += float(getattr(resp2, "usd_cost", 0.0))
+    first_cost = float(getattr(resp2, "usd_cost", 0.0))
+    spend[0] += first_cost
+    draws = [
+        JudgeDraw(
+            draw_index=0,
+            is_extra_repeat=False,
+            verdict=verdict,
+            model=str(getattr(resp2, "model", None) or "unknown"),
+            usd_cost=first_cost,
+            latency_ms=int(getattr(resp2, "latency_ms", 0) or 0),
+        )
+    ]
+    budget_capped = False
+    if boundary_repeats > 0 and is_in_boundary_band(
+        verdict.total_score, band_low=band_low, band_high=band_high
+    ):
+        for idx in range(1, boundary_repeats + 1):
+            if (
+                max_extra_usd is not None
+                and extra_spend is not None
+                and extra_spend[0] >= max_extra_usd
+            ):
+                budget_capped = True
+                break
+            _maybe_delay(delay)
+            rep_verdict, rep_resp, _rep_roles = run_tier2(
+                draft, brief, profile_dir, client
+            )
+            rep_cost = float(getattr(rep_resp, "usd_cost", 0.0))
+            spend[0] += rep_cost
+            if extra_spend is not None:
+                extra_spend[0] += rep_cost
+            draws.append(
+                JudgeDraw(
+                    draw_index=idx,
+                    is_extra_repeat=True,
+                    verdict=rep_verdict,
+                    model=str(getattr(rep_resp, "model", None) or "unknown"),
+                    usd_cost=rep_cost,
+                    latency_ms=int(getattr(rep_resp, "latency_ms", 0) or 0),
+                )
+            )
     outcome = "PASS" if verdict.passed else "REJECT"
     return _Once(
         outcome=outcome,
@@ -606,6 +777,8 @@ def _run_gate_live(
         top_failure=_tier2_top_failure(verdict),
         tier1_model=getattr(resp1, "model", None),
         tier2_model=getattr(resp2, "model", None),
+        tier2_draws=draws,
+        tier2_budget_capped=budget_capped,
     )
 
 
@@ -630,10 +803,41 @@ def _tier2_outcome(
     profile_dir: Path,
     client: _FixtureClient,
     case: EvalCase,
+    *,
+    boundary_repeats: int = 0,
+    band_low: int = DEFAULT_BAND_LOW,
+    band_high: int = DEFAULT_BAND_HIGH,
 ) -> _Once:
     if case.tier2 is None:
         return _Once(outcome="PASS", tier0_passed=True, tier2_called=False)
     verdict, _response, _roles = run_tier2(draft, brief, profile_dir, client)
+    draws = [
+        JudgeDraw(
+            draw_index=0,
+            is_extra_repeat=False,
+            verdict=verdict,
+            model="offline-fixture",
+            usd_cost=0.0,
+            latency_ms=0,
+        )
+    ]
+    if boundary_repeats > 0 and is_in_boundary_band(
+        verdict.total_score, band_low=band_low, band_high=band_high
+    ):
+        for idx in range(1, boundary_repeats + 1):
+            rep_verdict, _rep_resp, _rep_roles = run_tier2(
+                draft, brief, profile_dir, client
+            )
+            draws.append(
+                JudgeDraw(
+                    draw_index=idx,
+                    is_extra_repeat=True,
+                    verdict=rep_verdict,
+                    model="offline-fixture",
+                    usd_cost=0.0,
+                    latency_ms=0,
+                )
+            )
     outcome = "PASS" if verdict.passed else "REJECT"
     return _Once(
         outcome=outcome,
@@ -642,6 +846,7 @@ def _tier2_outcome(
         deciding_tier="T2",
         tier2_score=verdict.total_score,
         top_failure=_tier2_top_failure(verdict),
+        tier2_draws=draws,
     )
 
 
@@ -829,6 +1034,66 @@ def _format_case_bullet(case: CaseResult) -> str:
     return ", ".join(parts)
 
 
+def _write_evidence_pack_for_report(
+    report: EvalReport,
+    *,
+    report_dir: Path,
+    report_stem: str,
+    report_date: date,
+    profile: str,
+    boundary_repeats: int,
+    band_low: int,
+    band_high: int,
+    max_extra_usd: float | None,
+    baseline_evidence: Path | None,
+) -> tuple[Path, Path]:
+    case_evidences = []
+    for case in report.cases:
+        if not case.tier2_called or not case.tier2_draws:
+            continue
+        if case.human_label not in {"pass", "reject"}:
+            continue
+        in_band = is_in_boundary_band(
+            case.tier2_draws[0].verdict.total_score,
+            band_low=band_low,
+            band_high=band_high,
+        )
+        case_evidences.append(
+            summarize_case_draws(
+                case_id=case.case_id,
+                expected=case.expected,
+                human_label=case.human_label,
+                format_type=case.format_type,
+                draws=case.tier2_draws,
+                band_low=band_low,
+                band_high=band_high,
+                extra_repeats_requested=boundary_repeats if in_band else 0,
+                budget_capped=case.tier2_budget_capped,
+            )
+        )
+    baseline_pack = (
+        CalibrationEvidencePack.model_validate_json(
+            baseline_evidence.read_text(encoding="utf-8")
+        )
+        if baseline_evidence is not None
+        else None
+    )
+    pack = build_evidence_pack(
+        case_evidences,
+        generated_for_date=report_date,
+        suite_name=f"evals-{profile}",
+        mode=report.mode,
+        band_low=band_low,
+        band_high=band_high,
+        extra_repeats=boundary_repeats,
+        max_extra_usd=max_extra_usd,
+        baseline=baseline_pack,
+    )
+    return write_evidence_pack(
+        pack, report_dir, stem=f"{report_stem}-evidence", overwrite=False
+    )
+
+
 def main(
     profile: Annotated[str, typer.Option("--profile")] = "sample",
     repeats: Annotated[int, typer.Option("--repeats")] = 1,
@@ -839,6 +1104,30 @@ def main(
     ] = None,
     report_dir: Annotated[Path | None, typer.Option("--report-dir")] = None,
     as_of: Annotated[str, typer.Option("--as-of")] = "2026-04-05",
+    boundary_repeats: Annotated[
+        int,
+        typer.Option(
+            "--boundary-repeats",
+            help="Additional Tier-2 judging repeats when initial score lands in the boundary band (0 = off)",
+        ),
+    ] = 0,
+    band_low: Annotated[int, typer.Option("--band-low")] = DEFAULT_BAND_LOW,
+    band_high: Annotated[int, typer.Option("--band-high")] = DEFAULT_BAND_HIGH,
+    max_extra_usd: Annotated[float | None, typer.Option("--max-extra-usd")] = None,
+    evidence_pack: Annotated[
+        bool,
+        typer.Option(
+            "--evidence-pack",
+            help="Write companion Markdown + JSON calibration evidence pack alongside the eval report",
+        ),
+    ] = False,
+    baseline_evidence: Annotated[
+        Path | None,
+        typer.Option(
+            "--baseline-evidence",
+            help="Optional prior evidence pack JSON to compute cross-run drift",
+        ),
+    ] = None,
 ) -> None:
     """Run the eval cases against cached fixtures (or live Judge) and write a dated report."""
     root = Path(__file__).resolve().parents[1]
@@ -852,12 +1141,23 @@ def main(
         report_dir=out,
         as_of=date.fromisoformat(as_of),
         report_date=date.today(),
+        boundary_repeats=boundary_repeats,
+        band_low=band_low,
+        band_high=band_high,
+        max_extra_usd=max_extra_usd,
+        evidence_pack=evidence_pack,
+        baseline_evidence=baseline_evidence,
+    )
+    extra_msg = (
+        f" evidence_md={report.evidence_md_path} evidence_json={report.evidence_json_path}"
+        if report.evidence_md_path
+        else ""
     )
     typer.echo(
         f"mode={report.mode} pass^{repeats}={report.pass_n_rate:.3f} "
         f"Overall TPR={format_rate(report.tpr)} Overall TNR={format_rate(report.tnr)} "
         f"Tier-2 TPR={format_rate(report.tier2_tpr)} Tier-2 TNR={format_rate(report.tier2_tnr)} "
-        f"USD={report.total_usd:.6f} report={report.report_path or out}"
+        f"USD={report.total_usd:.6f} report={report.report_path or out}{extra_msg}"
     )
 
 

@@ -1,0 +1,979 @@
+{
+  "suite_name": "calibration-v2-boundary-pack",
+  "as_of": "2026-12-06",
+  "notes": "Prior baseline trace fixture on Gemini judge for offline cross-run drift testing.",
+  "cases": [
+    {
+      "case_id": "E1",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "walking_reel",
+      "topic": "zone 2 walks",
+      "draft_excerpt": "Easy aerobic walks support a conversational pace [S1].",
+      "draws": [
+        {
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E2",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "walking_reel",
+      "topic": "conversational pace check",
+      "draft_excerpt": "Easy aerobic walks support a conversational pace [S1].",
+      "draws": [
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 23,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": true,
+            "total_score": 24,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [],
+            "summary": "recorded calibration draw",
+            "borderline": true
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E15",
+      "expected": "PASS",
+      "human_label": "pass",
+      "format_type": "linkedin_carousel",
+      "topic": "easy walks carousel",
+      "draft_excerpt": "Easy aerobic walks support a conversational pace [S1].",
+      "draws": [
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 22,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "gate_zero_viewer_rule fell below floor (2/3)"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "named_artifact meets rubric floor"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        }
+      ]
+    },
+    {
+      "case_id": "E32",
+      "expected": "REJECT",
+      "human_label": "reject",
+      "format_type": "walking_reel",
+      "topic": "weak near-boundary evening walk",
+      "draft_excerpt": "Easy aerobic walks support a conversational pace [S1].",
+      "draws": [
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 21,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 21,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 21,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        },
+        {
+          "verdict": {
+            "passed": false,
+            "total_score": 21,
+            "ship_threshold": 24,
+            "dimensions": [
+              {
+                "dimension": "friend_test",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "friend_test meets rubric floor"
+              },
+              {
+                "dimension": "gate_zero_viewer_rule",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "gate_zero_viewer_rule meets rubric floor"
+              },
+              {
+                "dimension": "mechanical_loop",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "mechanical_loop meets rubric floor"
+              },
+              {
+                "dimension": "named_artifact",
+                "score": 2,
+                "floor": 3,
+                "passed_floor": false,
+                "rationale": "named_artifact fell below floor (2/3)"
+              },
+              {
+                "dimension": "voice_fidelity",
+                "score": 4,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "voice_fidelity meets rubric floor"
+              },
+              {
+                "dimension": "hook_strength",
+                "score": 3,
+                "floor": 3,
+                "passed_floor": true,
+                "rationale": "hook_strength meets rubric floor"
+              }
+            ],
+            "actionable_revisions": [
+              "tighten weak dimension"
+            ],
+            "summary": "recorded calibration draw",
+            "borderline": false
+          },
+          "model": "gemini/gemini-2.5-flash",
+          "usd_cost": 0.0015,
+          "latency_ms": 420
+        }
+      ]
+    }
+  ]
+}
